@@ -5,6 +5,11 @@ God Mode textbox lets you rewrite the world in plain English and watch society r
 
 Mini project, Department of CSE, Navkis College of Engineering.
 
+> **New backend MVP:** `backend/app/` (Groq or Ollama, event-driven citizens, God Mode with
+> preview/apply, snapshots). Setup, API and curl examples: [`backend/README.md`](backend/README.md).
+> Quick check: `cd backend && python scripts/demo.py`. The dashboard below still runs on the
+> older `namma/` backend.
+
 ## Run it (Mac)
 
 You need Python 3.11+ and Node 20+. On a Mac with Homebrew:
