@@ -129,6 +129,24 @@ async function iconCircle(slide, Comp, x, y, d, bg, fg) {
   text(s, "Every policy ripples through jobs, rent, migration and mood, and it hits different people differently.", { x: MX, y: 6.0, w: 12, h: 0.4, fontSize: 14, color: C.text2 });
   s.addNotes("Every policy ripples through jobs, rent, migration and public mood. A techie, a delivery rider and a darshini owner feel the same change in different ways. There is no cheap way to rehearse that before rolling a decision out.");
 
+  // ===== 2b. Literature survey =====
+  s = head("Intro", "CONTENT_LIGHT", "LITERATURE SURVEY", "What exists, and where Namma Matrix fits");
+  const lit = [
+    ["Work", "What it did", "How Namma Matrix differs"],
+    ["Generative Agents, Stanford (Park et al., 2023)", "25 LLM agents with memory, reflection and planning in a fictional town (“Smallville”)", "Real Bengaluru wards with economic rules; policy-style changes typed in plain English"],
+    ["AgentSociety, Tsinghua (2025)", "Thousands of LLM agents simulating society: polarisation, policies, disasters", "Small and cheap: runs on a laptop or a free API tier; preview before any change"],
+    ["OASIS, CAMEL-AI (2024)", "Up to a million agents simulating social media like X and Reddit", "Models a city's jobs, rent and migration, not only a social feed"],
+    ["Project Sid, Altera (2024)", "1,000+ agents in Minecraft forming economies and culture", "Real geography and demographics instead of a game world"],
+    ["Bounded confidence, Deffuant et al. (2000)", "Opinion model: people only move towards views that are close to their own", "Used for how citizens' opinions spread between friends"],
+    ["WorldBox and city builders", "Scripted god-mode sandboxes", "Citizens reason and remember; commands are free-form"],
+  ];
+  s.addTable(lit.map((r, i) => r.map((c, j) => i === 0 ? { text: c, options: { bold: true, color: "FFFFFF", fill: { color: HEX.ink } } }
+      : { text: c, options: { bold: j === 0, color: j === 2 ? HEX.amberDk : HEX.ink, fill: { color: i % 2 ? "FFFFFF" : "F8F6F0" } } })),
+    { x: MX, y: 1.75, w: W - 2 * MX, colW: [3.3, 4.4, 4.43], rowH: [0.45, 0.68, 0.68, 0.6, 0.6, 0.68, 0.6], fontSize: 13, fontFace: "Calibri", valign: "middle",
+      border: { type: "solid", color: HEX.line, pt: 0.75 }, margin: 0.08 });
+  text(s, "LLM agent societies exist. Our edge: a real city, free-form God Mode with a safety preview, and a budget a student team can run.", { x: MX, y: 6.4, w: 12, h: 0.4, fontSize: 13, italic: true, color: C.text2 });
+  s.addNotes("Expect the panel to ask whether this is just Smallville. Answer: Smallville had 25 agents in a fictional town with no economy. AgentSociety and OASIS are large research systems. Namma Matrix is a small, explainable simulation of real Bengaluru wards where anyone can type a change and see a checked preview before it applies.");
+
   // ===== 3. What we built =====
   s = head("Intro", "CONTENT_LIGHT", "WHAT WE BUILT", "A working simulation, running end to end");
   const stats = [["3", "Bengaluru wards", "Whitefield, Jayanagar, Yelahanka"], ["20", "AI citizens", "Each with a persona, memory and mood"],
@@ -175,6 +193,29 @@ async function iconCircle(slide, Comp, x, y, d, bg, fg) {
   arrow(10.5, 5.1, 9.2, 5.1); arrow(5.6, 5.1, 4.3, 5.1, "live ticks", 4.2, 4.75);
   text(s, "Citizens' actions feed back into the world: moving ward changes population, complaints and posts reach the feed.", { x: MX, y: 6.3, w: 12, h: 0.4, fontSize: 13, color: "A9B4C2" });
   s.addNotes("A God Mode command is parsed by the bigger model into structured changes, checked, previewed and only then applied. The world engine updates ward numbers with fixed rules. Citizens whose ward changed think with the smaller model and act, and their actions change the world again. Every tick streams live to the dashboard.");
+
+  // ===== 4b. Architecture explained =====
+  s = head("How it works", "CONTENT_LIGHT", "ARCHITECTURE, STEP BY STEP", "Following one command through the system");
+  const flow = [
+    ["God Mode", "You type a change in plain English, e.g. “Namma Metro opens a new line to Yelahanka”."],
+    ["Parser + checks", "The big model (gpt-oss-120b) turns it into exact changes, e.g. Yelahanka traffic ×0.8. Unknown wards or fields and extreme values are rejected."],
+    ["Preview", "You see before → after for every number. Nothing changes until you press apply."],
+    ["World engine", "Applies the changes. Every tick its fixed rules update rent, prices, migration, traffic and pollution. No AI here."],
+    ["News, changes → citizens", "Only citizens whose ward changed noticeably, or who heard the news, are woken up to think."],
+    ["Citizens", "The small model (gpt-oss-20b) gives each one a thought, a mood change and an action, based on their persona and memories."],
+    ["Actions → world", "Their choices feed back: moving ward shifts population, complaints and posts reach the feed. That loop drives the next tick."],
+    ["FastAPI server → dashboard", "The server sends each tick live over a WebSocket; the React dashboard shows the map, speech bubbles, feed and citizen details."],
+  ];
+  for (let i = 0; i < flow.length; i++) {
+    const colx = i < 4 ? MX : 6.78, y = 1.8 + (i % 4) * 1.18;
+    card(s, colx, y, 5.95, 1.02);
+    s.addShape(pres.shapes.OVAL, { x: colx + 0.22, y: y + 0.24, w: 0.52, h: 0.52, fill: { color: C.accent1 }, line: { color: HEX.amber } });
+    text(s, String(i + 1), { x: colx + 0.22, y: y + 0.24, w: 0.52, h: 0.52, align: "center", valign: "middle", bold: true, fontSize: 15 });
+    text(s, flow[i][0], { x: colx + 0.95, y: y + 0.1, w: 4.8, h: 0.3, fontSize: 14.5, bold: true });
+    text(s, flow[i][1], { x: colx + 0.95, y: y + 0.4, w: 4.85, h: 0.58, fontSize: 11.5, color: C.text2 });
+  }
+  text(s, "Two models by design: one careful parse per command, many quick citizen replies per tick.", { x: MX, y: 6.55, w: 12, h: 0.35, fontSize: 13, italic: true, color: C.text2 });
+  s.addNotes("Walk the diagram in order. Steps 1 to 3 happen once per God Mode command. Steps 4 to 8 happen every tick. The key loop is 5-6-7: the world changes, affected citizens think, and their actions change the world again.");
 
   // ===== 5. The world =====
   s = head("How it works", "CONTENT_LIGHT", "THE WORLD", "Simple, explainable rules move the city every tick");
@@ -293,7 +334,7 @@ async function iconCircle(slide, Comp, x, y, d, bg, fg) {
 
   // ===== 11. Model comparison =====
   s = head("Results", "CONTENT_LIGHT", "CLOUD VS LAPTOP", "Bigger model: faster ticks, smarter God Mode");
-  const rows = [["", "Groq cloud (gpt-oss)", "Laptop: Ollama llama3.1 8B"], ["Time per tick", "2–7 s", "45–50 s"], ["God Mode reply", "1.0 s", "8.5 s"],
+  const rows = [["", "Groq cloud (gpt-oss)", "Laptop: Ollama llama3.1 8B"], ["Time per tick", "2–21 s (free tier)", "45–50 s"], ["God Mode reply", "1.0 s", "8.5 s"],
     ["Cost", "~$0.001 per tick", "Free"], ["God Mode accuracy", "Right: IT jobs ×1.5", "Wrong way: IT jobs ×0.8"], ["Failed citizen calls", "0 of 22 (after rate-limit fix)", "0 of 22"]];
   const hdr = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.ink } } });
   s.addTable(rows.map((r, i) => i === 0 ? r.map(hdr) : r.map((c, j) => ({ text: c, options: { bold: j === 0, color: (i === 4 && j === 2) ? HEX.red : (i === 4 && j === 1) ? HEX.green : HEX.ink, fill: { color: i % 2 ? "FFFFFF" : "F8F6F0" } } }))),
@@ -325,6 +366,7 @@ async function iconCircle(slide, Comp, x, y, d, bg, fg) {
   s.addNotes("Two models by design: a cheap fast one for many citizen replies, a stronger one for the few God Mode parses. Everything the AI says is validated before it can change the world.");
 
   // ===== 13. Limits and next =====
+  if (process.env.WITH_LIMITS) {
   s = head("Wrap-up", "CONTENT_LIGHT", "HONEST LIMITS AND NEXT STEPS", "What's still placeholder, and where we go next");
   card(s, MX, 1.85, 5.95, 3.6);
   card(s, 6.78, 1.85, 5.95, 3.6, "FFF6E6", "F2D4A0");
@@ -338,6 +380,8 @@ async function iconCircle(slide, Comp, x, y, d, bg, fg) {
   text(s, nxt.map((t, i) => ({ text: t, options: { bullet: { type: "number" }, breakLine: i < nxt.length - 1, paraSpaceAfter: 9 } })), { x: 7.08, y: 2.5, w: 5.4, h: 3.6, fontSize: 14 });
   text(s, "It is a “what-if” simulator for exploring reactions, not a forecast.", { x: MX, y: 5.75, w: 12, h: 0.4, fontSize: 14, italic: true, color: C.text2 });
   s.addNotes("Say the limits before the panel does. The rules are simple and the data is placeholder; the value is in showing how different people react to the same change, and that the pipeline works end to end.");
+
+  }
 
   // ===== 14. Close =====
   s = pres.addSlide({ masterName: "COVER_DARK", sectionTitle: "Wrap-up" });
