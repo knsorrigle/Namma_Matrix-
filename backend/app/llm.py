@@ -109,7 +109,7 @@ class OpenAICompatClient(LLMClient):
         super().__init__(agent_model, godmode_model, concurrency)
         self.provider = provider
         self.max_retries = max_retries
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=30, transport=transport,
+        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=30 if provider == "groq" else 180, transport=transport,
                                         headers={"Authorization": f"Bearer {api_key}"})
 
     async def complete_json(self, kind, system, user, context=None):
