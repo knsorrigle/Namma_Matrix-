@@ -105,7 +105,7 @@ class OpenAICompatClient(LLMClient):
     """Groq or Ollama, both via /v1/chat/completions. Retries 429/5xx with backoff."""
 
     def __init__(self, provider: str, base_url: str, api_key: str, agent_model: str, godmode_model: str,
-                 concurrency: int = 4, max_retries: int = 5, transport: httpx.AsyncBaseTransport | None = None):
+                 concurrency: int = 4, max_retries: int = 8, transport: httpx.AsyncBaseTransport | None = None):
         super().__init__(agent_model, godmode_model, concurrency)
         self.provider = provider
         self.max_retries = max_retries
@@ -257,7 +257,8 @@ def make_llm() -> LLMClient:
     agent_default, parser_default = DEFAULT_MODELS[provider]
     agent_model = os.getenv("AGENT_MODEL") or agent_default
     godmode_model = os.getenv("GODMODE_MODEL") or parser_default
-    concurrency = int(os.getenv("LLM_CONCURRENCY", "4"))
+    # Groq's free tier rate-limits hard: 4 parallel calls caused failed citizens in testing, 2 does not.
+    concurrency = int(os.getenv("LLM_CONCURRENCY") or (2 if provider == "groq" else 4))
     if provider == "groq":
         key = os.getenv("GROQ_API_KEY")
         if not key:
