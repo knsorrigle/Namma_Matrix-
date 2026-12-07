@@ -1,0 +1,12 @@
+{
+  "name": "namma-matrix-deck",
+  "private": true,
+  "description": "Builds the 14-slide review deck. Put screenshots in ./shots (or set SHOTS) and run: npm install && node build.js",
+  "dependencies": {
+    "pptxgenjs": "^4.0.1",
+    "sharp": "^0.34.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-icons": "^5.0.0"
+  }
+}
