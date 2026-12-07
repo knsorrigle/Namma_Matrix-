@@ -1,0 +1,14 @@
+{
+  "_note": "Plausible placeholder values, hand-estimated for the MVP. rent_index and price_index are relative to a city average of 100. traffic and pollution are 0..1. Jobs and population are rough counts for the ward area.",
+  "wards": [
+    {"name": "Whitefield", "description": "IT hub in the east: tech parks, new apartments, heavy traffic.",
+     "population": 280000, "rent_index": 135, "it_jobs": 120000, "other_jobs": 45000,
+     "price_index": 112, "traffic": 0.85, "pollution": 0.62, "avg_mood": 0.05},
+    {"name": "Jayanagar", "description": "Old residential core in the south: parks, markets, settled families.",
+     "population": 180000, "rent_index": 120, "it_jobs": 15000, "other_jobs": 60000,
+     "price_index": 108, "traffic": 0.6, "pollution": 0.45, "avg_mood": 0.25},
+    {"name": "Yelahanka", "description": "Growing outskirts in the north: cheaper rents, long commutes, new layouts.",
+     "population": 300000, "rent_index": 82, "it_jobs": 20000, "other_jobs": 70000,
+     "price_index": 94, "traffic": 0.5, "pollution": 0.4, "avg_mood": 0.15}
+  ]
+}
