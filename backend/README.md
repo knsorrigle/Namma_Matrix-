@@ -62,7 +62,7 @@ For Ollama: `ollama serve`, `ollama pull llama3.1:8b`, then `LLM_PROVIDER=ollama
 3. **Think**. Prompt = persona + last 8 memories + ward numbers + what changed + news. The
    reply must be strict JSON: `{"thought", "mood_delta", "action", "target_ward", "post"}`,
    validated with pydantic (bad replies are retried once, then the citizen stays put).
-   Calls run concurrently with `asyncio.gather`, capped by `LLM_CONCURRENCY`; HTTP 429/5xx are
+   Calls run concurrently with `asyncio.gather`, capped by `LLM_CONCURRENCY` (default 2 on Groq, whose free tier rate-limits hard, 4 otherwise); HTTP 429/5xx are
    retried with exponential backoff (honours `retry-after`).
 4. **Act**. `move_ward` moves the citizen and 500 residents' worth of population;
    `change_job` shifts a job slot; `complain`, `celebrate` and `post` go to the feed. Memories

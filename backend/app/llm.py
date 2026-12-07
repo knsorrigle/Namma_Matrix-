@@ -105,11 +105,11 @@ class OpenAICompatClient(LLMClient):
     """Groq or Ollama, both via /v1/chat/completions. Retries 429/5xx with backoff."""
 
     def __init__(self, provider: str, base_url: str, api_key: str, agent_model: str, godmode_model: str,
-                 concurrency: int = 4, max_retries: int = 5, transport: httpx.AsyncBaseTransport | None = None):
+                 concurrency: int = 4, max_retries: int = 8, transport: httpx.AsyncBaseTransport | None = None):
         super().__init__(agent_model, godmode_model, concurrency)
         self.provider = provider
         self.max_retries = max_retries
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=120, transport=transport,
+        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=30 if provider == "groq" else 180, transport=transport,
                                         headers={"Authorization": f"Bearer {api_key}"})
 
     async def complete_json(self, kind, system, user, context=None):
@@ -142,6 +142,7 @@ class OpenAICompatClient(LLMClient):
                 return extract_json(data["choices"][0]["message"].get("content") or "")
             except (httpx.TransportError, ValueError, KeyError) as exc:
                 last = exc
+                log.warning("LLM %s on %s, retry %d in %.1fs", type(exc).__name__, model, attempt + 1, delay)
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 30)
             except httpx.HTTPStatusError as exc:  # 4xx other than 429: retrying won't help
@@ -257,7 +258,8 @@ def make_llm() -> LLMClient:
     agent_default, parser_default = DEFAULT_MODELS[provider]
     agent_model = os.getenv("AGENT_MODEL") or agent_default
     godmode_model = os.getenv("GODMODE_MODEL") or parser_default
-    concurrency = int(os.getenv("LLM_CONCURRENCY", "4"))
+    # Groq's free tier rate-limits hard: 4 parallel calls caused failed citizens in testing, 2 does not.
+    concurrency = int(os.getenv("LLM_CONCURRENCY") or (2 if provider == "groq" else 4))
     if provider == "groq":
         key = os.getenv("GROQ_API_KEY")
         if not key:
