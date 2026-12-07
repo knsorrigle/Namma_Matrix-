@@ -109,7 +109,7 @@ class OpenAICompatClient(LLMClient):
         super().__init__(agent_model, godmode_model, concurrency)
         self.provider = provider
         self.max_retries = max_retries
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=120, transport=transport,
+        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=30, transport=transport,
                                         headers={"Authorization": f"Bearer {api_key}"})
 
     async def complete_json(self, kind, system, user, context=None):
@@ -142,6 +142,7 @@ class OpenAICompatClient(LLMClient):
                 return extract_json(data["choices"][0]["message"].get("content") or "")
             except (httpx.TransportError, ValueError, KeyError) as exc:
                 last = exc
+                log.warning("LLM %s on %s, retry %d in %.1fs", type(exc).__name__, model, attempt + 1, delay)
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 30)
             except httpx.HTTPStatusError as exc:  # 4xx other than 429: retrying won't help
