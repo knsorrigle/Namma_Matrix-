@@ -13,7 +13,7 @@ from app.godmode import GodModeError, validate_plan
 from app.llm import MockClient, OpenAICompatClient
 from app.opinions import TOPICS, Opinion, apply_shift
 from app.sim import Simulation
-from app.world import World
+from app.world import DATA_DIR, World
 
 
 @pytest.fixture(autouse=True)
@@ -223,3 +223,76 @@ _real_sleep = asyncio.sleep
 
 async def _no_sleep(_s):
     await _real_sleep(0)
+
+
+class Scripted(MockClient):
+    """Stands in for a real model: ``say(resident, call_number)`` is what each resident answers."""
+
+    provider = "scripted"
+
+    def __init__(self, say):
+        super().__init__("a", "b")
+        self.say, self.prompts = say, []
+
+    async def complete_json(self, kind, system, user, context=None):
+        if kind == "godmode":
+            return await super().complete_json(kind, system, user, context)
+        self.prompts.append(user)
+        return {"residents": [{"id": x["id"], "mood_delta": 0, "action": "stay", **self.say(x, len(self.prompts))}
+                              for x in context["residents"]]}
+
+
+def run_scenario(command, say, days=1):
+    world, llm = World.seed(20), Scripted(say)
+    sim = Simulation(llm, world)
+    p = asyncio.run(sim.godmode.preview(world, command))
+    sim.godmode.apply(world, p["preview_id"])
+    return world, llm, asyncio.run(sim.run(days))
+
+
+def test_off_scenario_answers_are_asked_again_once():
+    def say(x, call):
+        fixed = "The metro line will save me the Hope Farm crawl." if x["id"] == "c01" else "Still thinking of filter coffee."
+        return {"thought": fixed if call > 1 or x["id"] == "c04" else "Rent is eating my whole salary."}
+    world, llm, days = run_scenario("Metro line opens in Whitefield", say)
+    said = {c["id"]: c["thought"] for c in days[0]["citizens"]}
+    assert "metro" in said["c01"]  # second answer was better
+    assert said["c04"].startswith("Still")  # still off: we keep the first answer and do not loop
+    first_round = -(-len(said) // 4)
+    assert len(llm.prompts) == first_round + 1 and "did not mention what happened" in llm.prompts[-1]
+
+
+def test_unrelated_opinions_do_not_move():
+    shifts = [{"topic": "metro", "shift": 0.3, "why": "a"}, {"topic": "big_companies", "shift": 0.3, "why": "b"}]
+    _, _, days = run_scenario("Three MNCs open in Whitefield", lambda x, n: {"thought": f"More offices, {x['id']}", "opinions": shifts})
+    moved = {t for c in days[0]["citizens"] for t in c["shifts"]}
+    assert moved == {"big_companies"}
+
+
+def test_the_cause_stays_in_the_prompt_while_rents_keep_moving():
+    _, llm, _ = run_scenario("Three MNCs open in Whitefield", lambda x, n: {"thought": f"These offices and the rent, {n} {x['id']}"}, days=3)
+    late = llm.prompts[-1]
+    assert "Three MNCs open" in late and "no longer fresh" in late
+
+
+def test_every_resident_has_their_own_voice():
+    from app.voice import load, voice_line
+    names = {p["name"] for p in json.loads((DATA_DIR / "personas.json").read_text())["personas"]}
+    assert set(load()) == names and len({v["style"] for v in load().values()}) == len(names)
+    assert voice_line("Somebody new", 1).startswith("Voice:")
+
+
+@pytest.mark.parametrize("command,field,ward,thought,ok", [
+    ("Three MNCs open in Whitefield", "it_jobs", "Whitefield", "New offices, same Varthur road.", True),
+    ("Three MNCs open in Whitefield", "it_jobs", "Whitefield", "Landlord will hike again.", False),
+    ("Metro line opens in Yelahanka", "traffic", "Yelahanka", "Station near my house, finally I can leave at 8.", True),
+    ("Metro line opens in Yelahanka", "traffic", "Yelahanka", "My rent is killing me.", False),
+    ("Heavy floods hit Jayanagar", "pollution", "Jayanagar", "Knee-deep outside the gate, and I had an exam.", True),
+    ("Heavy floods hit Jayanagar", "pollution", "Jayanagar", "School fees again.", False)])
+def test_word_check_knows_other_ways_to_say_it(command, field, ward, thought, ok):
+    from app.scenario import Focus
+    w = World.seed(20)
+    w.events = [{"tick": 0, "command": command, "summary": command, "wards": [ward], "changes": [{"ward": ward, "field": field}]}]
+    w.tick_count = 1
+    citizen = next(c for c in w.citizens.values() if c.ward == ward)
+    assert Focus(w, citizen, {}).on_topic(thought) is ok

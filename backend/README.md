@@ -10,6 +10,8 @@ app/
   sim.py       the tick loop: world rules -> citizens think -> moods, usage log
   world.py     Ward / Citizen models, deterministic rules, snapshots
   agents.py    citizen prompt, strict-JSON decision, applying actions
+  scenario.py  what each citizen reacts to, and the check that an answer is about it
+  voice.py     how each citizen sounds (data/voice/residents.json)
   opinions.py  five stances per citizen: seeding, shifts, neighbours
   stats.py     one row of measured numbers per day, for the graphs
   recording.py saves every run day by day, for playback without a model
@@ -141,3 +143,10 @@ Groq/Ollama client, including a 429 retry). The other test files cover the legac
 
 The React dashboard in `frontend/` uses the routes above. It expects this backend on port
 8001 (`uvicorn app.main:app --port 8001`); set `BACKEND_URL` when starting Vite to change that.
+
+## Trying the citizens' opinions
+
+`python scripts/check_opinions.py "Metro line opens in Whitefield"` runs one day in a throwaway city
+with your real model and prints what everyone said, whether each answer mentions what happened, and
+how many requests it used. The check looks for words, so it cannot judge whether an opinion is sensible.
+An answer that ignores the news is asked for again, with at most one extra call a day for the whole city.
