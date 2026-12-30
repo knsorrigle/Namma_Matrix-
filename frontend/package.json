@@ -9,7 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "maplibre-gl": "^5.6.0",
+    "@fontsource/jersey-15": "^6.0.0",
+    "@fontsource/silkscreen": "^6.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

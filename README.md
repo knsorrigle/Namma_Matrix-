@@ -7,8 +7,8 @@ Mini project, Department of CSE, Navkis College of Engineering.
 
 > **New backend MVP:** `backend/app/` (Groq or Ollama, event-driven citizens, God Mode with
 > preview/apply, snapshots). Setup, API and curl examples: [`backend/README.md`](backend/README.md).
-> Quick check: `cd backend && python scripts/demo.py`. The dashboard below still runs on the
-> older `namma/` backend.
+> Quick check: `cd backend && python scripts/demo.py`. The dashboard runs on this backend.
+> The older `namma/` backend is still in the repo, but no dashboard uses it now.
 
 ## Run it (Mac)
 
@@ -25,7 +25,7 @@ cd backend
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn namma.server:app --reload
+uvicorn app.main:app --reload --port 8001
 ```
 
 **Dashboard** (terminal 2):
@@ -38,10 +38,12 @@ npm run dev
 
 Open http://localhost:5173, press **Play**, then try a God Mode command.
 
-By default the backend runs with a **mock LLM**: citizens give simple, sensible
-reactions without any model installed, so everyone can develop on any laptop.
+Without a `GROQ_API_KEY`, the backend runs with a **mock LLM**: citizens give simple
+reactions without any model installed, so everyone can develop on any laptop. For Groq or
+Ollama, see [`backend/README.md`](backend/README.md). If the backend is on another port,
+start the dashboard with `BACKEND_URL=http://localhost:8000 npm run dev`.
 
-### Use a real model (Ollama)
+### Use a real model with the older `namma/` backend (Ollama)
 
 ```bash
 brew install ollama
@@ -96,7 +98,12 @@ God Mode text ──► parser (LLM, keyword fallback) ──► preview ──�
 - **God Mode** (`backend/namma/godmode.py`): text to structured `WorldChange`s, validated
   against the contract before anything is applied.
 - **Server** (`backend/namma/server.py`): FastAPI REST + `/ws` WebSocket.
-- **Dashboard** (`frontend/`): React + MapLibre. Map, God Mode, citizen inspector, feed, city table.
+- **Dashboard** (`frontend/`): React and a canvas-drawn pixel-art city, generated in
+  `src/city/`. Cars follow each ward's traffic, haze its pollution, and cranes appear when it
+  grows. Map views for mood, rent, traffic and air; panels for God Mode, wards, people and feed.
+  The layout is stylised, not a real map.
+  The Statistics screen graphs every day of the run from the backend's own numbers. Recordings
+  plays back an earlier run without calling a model.
 
 All shapes passed between parts are in [`docs/contracts.md`](docs/contracts.md).
 
@@ -155,7 +162,7 @@ Export both as CSV into `backend/data/survey/` (git ignores that folder), then r
 read both before committing them.
 
 On the map, every citizen is a little character, and what they think pops up in a speech
-bubble above their head: one bubble per ward at a time, posts in yellow.
+bubble above their head: posts in white, private thoughts in lilac.
 
 ## Who owns what
 

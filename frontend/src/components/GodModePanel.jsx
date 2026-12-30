@@ -1,91 +1,99 @@
 import { useState } from 'react'
-import { applyGodMode, parseGodMode } from '../api.js'
+import { applyGodMode, previewGodMode } from '../api.js'
+import { FIELDS } from '../format.js'
 
 const EXAMPLES = [
-  'Three big MNCs open in Whitefield, but the government adds a heavy tax on them.',
-  'Metro fare goes up by 25%',
-  'Two IT companies shut down offices in Electronic City',
-  'Rent control in Koramangala and Malleshwaram',
+  'Three big MNCs open offices in Whitefield',
+  'A new metro line reaches Yelahanka and cuts traffic',
+  'Rent control comes to Jayanagar',
+  'Two IT companies in Whitefield shut down',
 ]
 
-export default function GodModePanel({ wards }) {
+export function Changes({ changes }) {
+  return (
+    <ul className="changes">
+      {changes.map((c, i) => {
+        const f = FIELDS[c.field] ?? { label: c.field, fmt: String }
+        const pct = c.before ? ((c.after - c.before) / c.before) * 100 : null
+        return (
+          <li key={i}>
+            <span>{c.ward}<br /><b>{f.label}</b></span>
+            <span className="num">{f.fmt(c.before)} to <b>{f.fmt(c.after)}</b></span>
+            {pct !== null && <span className="delta">{pct > 0 ? '+' : ''}{pct.toFixed(0)}%</span>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export default function GodModePanel({ world, onApplied, busyDay, replay }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const wardName = (id) => (id === 'city' ? 'Whole city' : wards.find((w) => w.id === id)?.name ?? id)
+  const [note, setNote] = useState(null)
 
-  async function parse() {
+  const attempt = async (work) => {
     setBusy(true)
-    setMessage('')
-    try {
-      setPreview(await parseGodMode(text))
-    } catch (e) {
-      setMessage(e.message)
-    } finally {
-      setBusy(false)
-    }
+    setNote(null)
+    try { await work() } catch (e) { setNote({ bad: true, text: e.message }) } finally { setBusy(false) }
   }
-
-  async function apply() {
-    setBusy(true)
+  const look = () => attempt(async () => setPreview(await previewGodMode(text.trim())))
+  const apply = () => attempt(async () => {
     try {
-      const event = await applyGodMode({ text: preview.text, headline: preview.headline, changes: preview.changes })
-      setMessage(`Applied: ${event.headline.replace(/\.$/, '')}. Citizens will find out as they go about their day.`)
-      setPreview(null)
-      setText('')
+      await applyGodMode(preview.preview_id)
     } catch (e) {
-      setMessage(e.message)
-    } finally {
-      setBusy(false)
+      setPreview(null) // a preview can only be used once; make them ask again
+      throw e
     }
-  }
-
-  const editChange = (i, value) =>
-    setPreview({ ...preview, changes: preview.changes.map((c, j) => (j === i ? { ...c, value: Number(value) } : c)) })
-  const dropChange = (i) => setPreview({ ...preview, changes: preview.changes.filter((_, j) => j !== i) })
+    setPreview(null)
+    setText('')
+    onApplied() // nobody reacts until a day passes, so let it pass
+    setNote({ text: 'Done. The next day is running, so people can react.' })
+  })
 
   return (
-    <div className="panel godmode">
-      <p className="hint">Rewrite the world in plain English. You will see the parsed changes before anything happens.</p>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Three big MNCs open in Whitefield…" rows={3} />
-      <div className="examples">
-        {EXAMPLES.map((ex) => (
-          <button key={ex} className="chip" onClick={() => setText(ex)}>{ex}</button>
-        ))}
-      </div>
-      <button className="primary" disabled={busy || text.trim().length < 3} onClick={parse}>
-        {busy && !preview ? 'Parsing…' : 'Preview changes'}
-      </button>
-
-      {preview && (
-        <div className="preview">
-          <div className="headline">📰 {preview.headline}</div>
-          <div className="muted">Parsed by {preview.parser === 'llm' ? 'the LLM' : 'keyword rules'}</div>
-          <table>
-            <thead><tr><th>Where</th><th>What</th><th>Change</th><th /></tr></thead>
-            <tbody>
-              {preview.changes.map((c, i) => (
-                <tr key={i}>
-                  <td>{wardName(c.target)}</td>
-                  <td>{c.metric}</td>
-                  <td>
-                    {c.op === 'mul' ? '×' : c.op === 'add' ? '+' : '='}
-                    <input type="number" step="0.01" value={c.value} onChange={(e) => editChange(i, e.target.value)} />
-                  </td>
-                  <td><button className="link" onClick={() => dropChange(i)}>remove</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {preview.warnings.map((w) => <div key={w} className="warning">{w}</div>)}
-          <div className="row">
-            <button className="primary" disabled={busy || !preview.changes.length} onClick={apply}>Apply to the world</button>
-            <button onClick={() => setPreview(null)}>Cancel</button>
+    <div className="god">
+      {replay && <p>This is a recording, so the city can't be changed. Go back to live to use God Mode.</p>}
+      <div hidden={replay}>
+      <h2><label htmlFor="command">Change the city</label></h2>
+      <textarea
+        id="command" rows={3} value={text} maxLength={500} disabled={Boolean(preview)}
+        placeholder="Say what happens, in plain English"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim().length >= 3 && !busy) look() } }}
+      />
+      {!preview && (
+        <>
+          <button className="primary wide" disabled={busy || text.trim().length < 3} onClick={look}>{busy ? 'Working it out…' : 'Preview changes'}</button>
+          <div className="examples">
+            {EXAMPLES.map((ex) => <button key={ex} onClick={() => setText(ex)}>{ex}</button>)}
           </div>
-        </div>
+        </>
       )}
-      {message && <div className="message">{message}</div>}
+      {preview && (
+        <section className="card preview">
+          <h3>{preview.summary}</h3>
+          <Changes changes={preview.changes} />
+          <div className="row">
+            <button className="primary" disabled={busy || busyDay} onClick={apply}>{busyDay ? 'Waiting for the day to end…' : 'Make it happen'}</button>
+            <button disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
+          </div>
+        </section>
+      )}
+      {note && <p className={note.bad ? 'note bad' : 'note'} role="status">{note.text}</p>}
+      </div>
+      {world.events.length > 0 && (
+        <>
+          <h2>What changed the city</h2>
+          {world.events.slice().reverse().map((e, i) => (
+            <details key={world.events.length - i} className="card">
+              <summary><small>Day {e.tick}</small> {e.summary}</summary>
+              <Changes changes={e.changes} />
+            </details>
+          ))}
+        </>
+      )}
     </div>
   )
 }

@@ -22,7 +22,11 @@ from typing import Any
 
 import httpx
 
+from .opinions import mock_shifts
+
 log = logging.getLogger("namma.llm")
+
+MAX_WAIT = 60  # seconds; a longer retry-after means a daily limit, so fail and say so
 
 # USD per 1M tokens (input, output). Groq prices from console.groq.com/docs/models, Dec 2026.
 PRICES: dict[str, tuple[float, float]] = {
@@ -89,6 +93,7 @@ class LLMClient:
         self.agent_model = agent_model
         self.godmode_model = godmode_model
         self.usage = Usage()
+        self.last_error: str | None = None
         self.sem = asyncio.Semaphore(max(1, concurrency))
 
     def model_for(self, kind: str) -> str:
@@ -132,6 +137,8 @@ class OpenAICompatClient(LLMClient):
                     wait = float(resp.headers.get("retry-after") or delay)
                     log.warning("LLM %s on %s, retry %d in %.1fs", resp.status_code, model, attempt + 1, wait)
                     last = RuntimeError(f"HTTP {resp.status_code}")
+                    if wait > MAX_WAIT:
+                        break
                     await asyncio.sleep(wait + random.random() * 0.3)
                     delay = min(delay * 2, 30)
                     continue
@@ -145,11 +152,15 @@ class OpenAICompatClient(LLMClient):
                 log.warning("LLM %s on %s, retry %d in %.1fs", type(exc).__name__, model, attempt + 1, delay)
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 30)
-            except httpx.HTTPStatusError as exc:  # 4xx other than 429: retrying won't help
+            except httpx.HTTPStatusError as exc:  # 4xx other than 429
                 last = RuntimeError(f"{exc.response.status_code}: {exc.response.text[:300]}")
+                # Groq answers 400 when the model's own JSON came out broken; a new try usually works.
+                if "json_validate_failed" in exc.response.text and attempt < 2:
+                    continue
                 break
         self.usage.failures += 1
-        raise RuntimeError(f"LLM call to {model} failed: {last}")
+        self.last_error = f"LLM call to {model} failed: {last}"
+        raise RuntimeError(self.last_error)
 
     async def aclose(self):
         await self.client.aclose()
@@ -163,7 +174,8 @@ class MockClient(LLMClient):
     async def complete_json(self, kind, system, user, context=None):
         context = context or {}
         await asyncio.sleep(0)
-        out = mock_godmode(context) if kind == "godmode" else mock_agent(context)
+        out = mock_godmode(context) if kind == "godmode" else {
+            "residents": [{"id": x["id"], **mock_agent(x)} for x in context.get("residents", [])]}
         # Rough token estimate (4 chars per token) so usage logging still shows something.
         self.usage.add(self.model_for(kind), len(system + user) // 4, len(json.dumps(out)) // 4)
         return out
@@ -180,7 +192,12 @@ def mock_agent(ctx: dict[str, Any]) -> dict[str, Any]:
     jobs = changes.get("it_jobs", 0) + changes.get("other_jobs", 0)
     traffic = changes.get("traffic", 0)
     news_text = " ".join(news).lower()
-    out = {"thought": f"Another ordinary day in {ward}.", "mood_delta": 0.0, "action": "stay", "target_ward": None, "post": None}
+    views = ctx.get("opinions", {})
+    topic = random.choice(list(views)) if views else None
+    out = {"thought": f"Another ordinary day in {ward}.", "mood_delta": 0.0, "action": "stay", "target_ward": None, "post": None,
+           "opinions": mock_shifts(p, changes, news_text)}
+    if topic:
+        out["thought"] = f"I keep thinking, {views[topic]['why']}."
     if rent > 1.5:
         if low:
             out.update(thought=f"Rent in {ward} keeps rising. On my income I may have to move somewhere cheaper.",

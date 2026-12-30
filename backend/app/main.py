@@ -16,6 +16,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from .godmode import GodModeError  # noqa: E402
 from .llm import make_llm  # noqa: E402
+from .recording import list_recordings, read_recording  # noqa: E402
 from .sim import Simulation  # noqa: E402
 from .world import World  # noqa: E402
 
@@ -68,7 +69,7 @@ class SnapshotIn(BaseModel):
 @app.get("/state")
 def get_state():
     s = sim()
-    return {**s.world.state(), "events": s.world.events[-10:], "usage": s.llm.usage.snapshot(),
+    return {**s.world.state(), "events": s.world.events, "usage": s.llm.usage.snapshot(),
             "llm": {"provider": s.llm.provider, "agent_model": s.llm.agent_model, "godmode_model": s.llm.godmode_model}}
 
 
@@ -96,6 +97,25 @@ def get_feed(limit: int = 50):
     return {"posts": list(sim().world.feed)[: max(1, min(limit, 200))]}
 
 
+@app.get("/stats")
+def get_stats():
+    """One row per day since the city started, for the graphs."""
+    return {"rows": sim().world.stats, "events": sim().world.events}
+
+
+@app.get("/recordings")
+def get_recordings():
+    return {"recordings": list_recordings()}
+
+
+@app.get("/recordings/{rid}")
+def get_recording(rid: str):
+    try:
+        return read_recording(rid)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, f"no recording {rid}")
+
+
 @app.post("/godmode")
 async def post_godmode(body: GodModeIn):
     try:
@@ -112,11 +132,8 @@ async def post_godmode_apply(body: ApplyIn):
             event = s.godmode.apply(s.world, body.preview_id)
         except KeyError:
             raise HTTPException(404, "unknown or already applied preview_id")
-    for listener in list(s.listeners):
-        try:
-            await listener({"type": "godmode", **event})
-        except Exception:
-            s.listeners.remove(listener)
+        s.recorder.add({"type": "godmode", **event})
+    await s.broadcast({"type": "godmode", **event})
     return event
 
 

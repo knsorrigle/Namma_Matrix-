@@ -10,17 +10,21 @@ app/
   sim.py       the tick loop: world rules -> citizens think -> moods, usage log
   world.py     Ward / Citizen models, deterministic rules, snapshots
   agents.py    citizen prompt, strict-JSON decision, applying actions
+  opinions.py  five stances per citizen: seeding, shifts, neighbours
+  stats.py     one row of measured numbers per day, for the graphs
+  recording.py saves every run day by day, for playback without a model
   godmode.py   command -> validated changes -> preview -> apply + news
   llm.py       one LLM interface: Groq, Ollama or offline mock
 data/
   wards.json      seed values for the 3 wards (placeholders, hand-estimated)
   personas.json   24 placeholder personas (first name + initial only)
   snapshots/      saved worlds (git-ignored)
+  recordings/     every run, saved by itself (git-ignored)
 scripts/demo.py   seed -> God Mode -> 3 ticks -> print moods and thoughts
 ```
 
-The older `namma/` package (batched citizens, opinions, voice pack) is still here because the
-current React dashboard talks to it. See "Frontend" below.
+The older `namma/` package (batched citizens, opinions, voice pack) is still here for
+reference; the dashboard no longer uses it.
 
 ## Setup
 
@@ -32,7 +36,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # then put your key in GROQ_API_KEY
 python scripts/demo.py      # or: python scripts/demo.py "Rent control comes to Jayanagar"
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
 ### Choosing the model
@@ -56,26 +60,32 @@ For Ollama: `ollama serve`, `ollama pull llama3.1:8b`, then `LLM_PROVIDER=ollama
    pull rent up (40% of the way to the new target each tick); rent pushes prices; affordability
    is `10000 / (rent_index * price_index)`; wards less affordable than the city average lose
    people to the most affordable ward (migration pressure); traffic follows jobs; pollution follows traffic.
-2. **Who thinks** (event-driven). A citizen calls the LLM only if a watched field in their
-   ward (rent, jobs, prices, traffic, pollution) moved at least 1.5% since citizens last noticed
-   it, or if a God Mode news item reached them. A quiet tick costs nothing.
-3. **Think**. Prompt = persona + last 8 memories + ward numbers + what changed + news. The
-   reply must be strict JSON: `{"thought", "mood_delta", "action", "target_ward", "post"}`,
-   validated with pydantic (bad replies are retried once, then the citizen stays put).
-   Calls run concurrently with `asyncio.gather`, capped by `LLM_CONCURRENCY` (default 2 on Groq, whose free tier rate-limits hard, 4 otherwise); HTTP 429/5xx are
-   retried with exponential backoff (honours `retry-after`).
-4. **Act**. `move_ward` moves the citizen and 500 residents' worth of population;
+2. **Who thinks** (event-driven). A citizen thinks if a watched field in their ward (rent, jobs,
+   prices, traffic, pollution) moved at least 1.5% since citizens last noticed it, or if a God
+   Mode news item reached them. On quieter days the `IDLE_THINKERS` (default 3) who have been
+   silent longest share what is on their mind. Set it to 0 and quiet ticks cost nothing.
+3. **Think**. One call covers up to `BATCH_SIZE` residents (7 on Groq, 4 otherwise), because
+   Groq's limits count requests. Each resident's part = persona, five opinions, last 4 memories
+   and news; the reply is strict JSON per resident: `{"id", "thought", "mood_delta", "action",
+   "target_ward", "post", "opinions"}`, validated with pydantic. Anyone missing or garbled is
+   asked for once more, then left unchanged and counted in `unanswered`. HTTP 429/5xx are retried
+   with backoff, but a `retry-after` over 60 s (a daily limit) fails at once so the UI can say so.
+4. **Opinions** (`app/opinions.py`). Everyone starts with a stance (-1 to 1), a confidence and a
+   reason on five statements, worked out from their persona without a model. The model proposes
+   shifts; confidence and stubbornness damp them. Posts by people who changed their mind pull
+   neighbours with similar views a little closer.
+5. **Act**. `move_ward` moves the citizen and 500 residents' worth of population;
    `change_job` shifts a job slot; `complain`, `celebrate` and `post` go to the feed. Memories
    keep the last 15 entries.
-5. **Moods and cost**. Ward mood = 70% residents' mood + 30% living conditions. Each tick logs
+6. **Moods and cost**. Ward mood = 70% residents' mood + 30% living conditions. Each tick logs
    tokens in/out and estimated USD.
 
 Prompts tell citizens and the God Mode parser never to stereotype by caste, religion or
 community and to keep content respectful.
 
 **Rough cost on Groq** (Dec 2026 prices: gpt-oss-20b $0.17 / $0.36 per million tokens in/out):
-one citizen call is about 550 prompt tokens plus 100 to 200 output tokens, so a tick where all
-20 citizens think is about $0.003, and a quiet tick is free. Check the `tick N: ... est $` log lines for real numbers.
+a call for 7 residents is roughly 1,900 prompt tokens plus 900 output (estimated, not measured), so
+a day when all 20 think is 3 calls and about $0.002; a quiet day is 1 call. Check the `tick N: ... est $` log lines for real numbers.
 
 ## API
 
@@ -85,12 +95,14 @@ one citizen call is about 550 prompt tokens plus 100 to 200 output tokens, so a 
 | GET | `/citizens/{id}` | | full profile, memories, opinions, thought |
 | POST | `/tick` | | advance one tick |
 | POST | `/run` | `{"ticks": n}` (1 to 50) | advance n ticks |
+| GET | `/stats` | | one row of numbers per day since the start, plus God Mode changes |
+| GET | `/recordings`, `/recordings/{id}` | | recorded runs, and one run's messages for playback |
 | GET | `/feed?limit=50` | | recent citizen posts |
 | POST | `/godmode` | `{"command": "..."}` | parse into a preview (nothing changes yet) |
 | POST | `/godmode/apply` | `{"preview_id": "..."}` | apply it and tell affected citizens |
 | POST | `/snapshot/save` | `{"name": "demo"}` | save to `data/snapshots/demo.json` |
 | POST | `/snapshot/load` | `{"name": "demo"}` | load it back |
-| WS | `/ws` | | sends `{"type":"state"}` on connect, then `{"type":"tick"}` and `{"type":"godmode"}` events |
+| WS | `/ws` | | sends `{"type":"state"}` on connect, then `{"type":"thought"}` per citizen as answers arrive, `{"type":"tick"}` and `{"type":"godmode"}` events |
 
 God Mode rejects unknown wards, unknown fields, and `multiply` outside 0.3 to 3 (HTTP 422).
 Editable fields: `population, rent_index, it_jobs, other_jobs, price_index, traffic, pollution`.
@@ -98,7 +110,7 @@ Editable fields: `population, rent_index, it_jobs, other_jobs, price_index, traf
 ### curl examples
 
 ```bash
-B=http://localhost:8000
+B=http://localhost:8001
 curl $B/state
 curl -X POST $B/godmode -H 'Content-Type: application/json' \
   -d '{"command": "Three MNCs open in Whitefield but govt taxes them heavily"}'
@@ -112,7 +124,7 @@ curl -X POST $B/snapshot/save -H 'Content-Type: application/json' -d '{"name": "
 curl -X POST $B/snapshot/load -H 'Content-Type: application/json' -d '{"name": "demo"}'
 ```
 
-WebSocket from a browser console: `new WebSocket('ws://localhost:8000/ws').onmessage = e => console.log(JSON.parse(e.data))`.
+WebSocket from a browser console: `new WebSocket('ws://localhost:8001/ws').onmessage = e => console.log(JSON.parse(e.data))`.
 
 CORS allows any `http://localhost:*` and `http://127.0.0.1:*` origin.
 
@@ -127,6 +139,5 @@ Groq/Ollama client, including a 429 retry). The other test files cover the legac
 
 ## Frontend
 
-The React dashboard in `frontend/` still calls the legacy API (`/api/control`,
-`/api/godmode/parse`, ...) on `uvicorn namma.server:app`. It has not been switched to this
-backend yet; that needs `api.js`, `useWorld.js` and the Vite proxy pointed at the routes above.
+The React dashboard in `frontend/` uses the routes above. It expects this backend on port
+8001 (`uvicorn app.main:app --port 8001`); set `BACKEND_URL` when starting Vite to change that.
