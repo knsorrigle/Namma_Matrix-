@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from .opinions import TOPICS, Opinion, seed_opinions, strongest
+from .stats import measure
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -96,6 +97,7 @@ class World:
         self.tick_count = 0
         self.feed: deque[dict[str, Any]] = deque(maxlen=200)
         self.events: list[dict[str, Any]] = []
+        self.stats: list[dict[str, Any]] = []  # one row per day, see stats.py
         self.rng = random.Random(seed)
         # Baselines: the rules push rent/traffic relative to where a ward started, so a
         # freshly seeded world is roughly in balance and only drifts when something changes.
@@ -131,12 +133,13 @@ class World:
             citizens[c.id] = c
         world = cls(wards, citizens, seed)
         world.update_moods()
+        world.stats.append(measure(world))
         return world
 
     def to_dict(self) -> dict[str, Any]:
         return {"tick": self.tick_count, "wards": [w.model_dump() for w in self.wards.values()],
                 "citizens": [c.model_dump() for c in self.citizens.values()], "feed": list(self.feed),
-                "events": self.events, "baseline": self.baseline, "last_seen": self.last_seen}
+                "events": self.events, "stats": self.stats, "baseline": self.baseline, "last_seen": self.last_seen}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "World":
@@ -153,6 +156,7 @@ class World:
         world.tick_count = d.get("tick", 0)
         world.feed.extend(d.get("feed", []))
         world.events = d.get("events", [])
+        world.stats = d.get("stats") or [measure(world)]
         world.baseline = d.get("baseline", world.baseline)
         world.last_seen = d.get("last_seen", world.last_seen)
         return world

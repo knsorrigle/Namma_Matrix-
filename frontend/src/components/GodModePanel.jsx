@@ -27,7 +27,7 @@ export function Changes({ changes }) {
   )
 }
 
-export default function GodModePanel({ world, onApplied, busyDay }) {
+export default function GodModePanel({ world, onApplied, busyDay, replay }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -54,6 +54,8 @@ export default function GodModePanel({ world, onApplied, busyDay }) {
 
   return (
     <div className="god">
+      {replay && <p>This is a recording, so the city can't be changed. Go back to live to use God Mode.</p>}
+      <div hidden={replay}>
       <h2><label htmlFor="command">Change the city</label></h2>
       <textarea
         id="command" rows={3} value={text} maxLength={500} disabled={Boolean(preview)}
@@ -80,9 +82,10 @@ export default function GodModePanel({ world, onApplied, busyDay }) {
         </section>
       )}
       {note && <p className={note.bad ? 'note bad' : 'note'} role="status">{note.text}</p>}
+      </div>
       {world.events.length > 0 && (
         <>
-          <h2>What you have done</h2>
+          <h2>What changed the city</h2>
           {world.events.slice().reverse().map((e, i) => (
             <details key={world.events.length - i} className="card">
               <summary><small>Day {e.tick}</small> {e.summary}</summary>

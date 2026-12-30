@@ -11,12 +11,15 @@ app/
   world.py     Ward / Citizen models, deterministic rules, snapshots
   agents.py    citizen prompt, strict-JSON decision, applying actions
   opinions.py  five stances per citizen: seeding, shifts, neighbours
+  stats.py     one row of measured numbers per day, for the graphs
+  recording.py saves every run day by day, for playback without a model
   godmode.py   command -> validated changes -> preview -> apply + news
   llm.py       one LLM interface: Groq, Ollama or offline mock
 data/
   wards.json      seed values for the 3 wards (placeholders, hand-estimated)
   personas.json   24 placeholder personas (first name + initial only)
   snapshots/      saved worlds (git-ignored)
+  recordings/     every run, saved by itself (git-ignored)
 scripts/demo.py   seed -> God Mode -> 3 ticks -> print moods and thoughts
 ```
 
@@ -92,6 +95,8 @@ a day when all 20 think is 3 calls and about $0.002; a quiet day is 1 call. Chec
 | GET | `/citizens/{id}` | | full profile, memories, opinions, thought |
 | POST | `/tick` | | advance one tick |
 | POST | `/run` | `{"ticks": n}` (1 to 50) | advance n ticks |
+| GET | `/stats` | | one row of numbers per day since the start, plus God Mode changes |
+| GET | `/recordings`, `/recordings/{id}` | | recorded runs, and one run's messages for playback |
 | GET | `/feed?limit=50` | | recent citizen posts |
 | POST | `/godmode` | `{"command": "..."}` | parse into a preview (nothing changes yet) |
 | POST | `/godmode/apply` | `{"preview_id": "..."}` | apply it and tell affected citizens |

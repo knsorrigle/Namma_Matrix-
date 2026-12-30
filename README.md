@@ -102,6 +102,8 @@ God Mode text ──► parser (LLM, keyword fallback) ──► preview ──�
   `src/city/`. Cars follow each ward's traffic, haze its pollution, and cranes appear when it
   grows. Map views for mood, rent, traffic and air; panels for God Mode, wards, people and feed.
   The layout is stylised, not a real map.
+  The Statistics screen graphs every day of the run from the backend's own numbers. Recordings
+  plays back an earlier run without calling a model.
 
 All shapes passed between parts are in [`docs/contracts.md`](docs/contracts.md).
 

@@ -14,7 +14,7 @@ function Spark({ points, label }) {
   )
 }
 
-export default function WardsPanel({ world, selected, onLocate, onLoaded, busy }) {
+export default function WardsPanel({ world, selected, onLocate, onLoaded, busy, replay }) {
   const refs = useRef({})
   const [note, setNote] = useState('')
   useEffect(() => { refs.current[selected]?.scrollIntoView({ block: 'nearest' }) }, [selected])
@@ -29,7 +29,7 @@ export default function WardsPanel({ world, selected, onLocate, onLoaded, busy }
   return (
     <div>
       {world.wards.map((w) => {
-        const h = world.history[w.name] ?? []
+        const h = world.stats.map((r) => ({ tick: r.day, mood: r.wards[w.name]?.avg_mood, rent: r.wards[w.name]?.rent_index })).filter((r) => r.rent !== undefined)
         const first = h[0]
         return (
           <section key={w.name} ref={(el) => { refs.current[w.name] = el }} className={`card ward ${selected === w.name ? 'on' : ''}`}>
@@ -54,11 +54,11 @@ export default function WardsPanel({ world, selected, onLocate, onLoaded, busy }
           </section>
         )
       })}
-      <h2>Saved city</h2>
-      <div className="row">
+      {!replay && <h2>Saved city</h2>}
+      {!replay && <div className="row">
         <button onClick={save} disabled={busy}>Save this day</button>
         <button onClick={load} disabled={busy}>Go back to saved</button>
-      </div>
+      </div>}
       {note && <p className="note" role="status">{note}</p>}
     </div>
   )

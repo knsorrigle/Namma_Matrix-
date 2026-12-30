@@ -5,6 +5,8 @@ import FeedPanel from './components/FeedPanel.jsx'
 import GodModePanel from './components/GodModePanel.jsx'
 import OpinionsPanel from './components/OpinionsPanel.jsx'
 import PeoplePanel from './components/PeoplePanel.jsx'
+import Recordings, { source, when } from './components/Recordings.jsx'
+import StatsScreen from './components/StatsScreen.jsx'
 import WardsPanel from './components/WardsPanel.jsx'
 import { VIEWS, viewGradient } from './format.js'
 import { useWorld } from './useWorld.js'
@@ -14,7 +16,7 @@ const PAUSE = { '1': 4000, '2': 1500, '4': 300 } // gap between days, on top of 
 const LIGHTS = { auto: 'Auto light', day: 'Day', night: 'Night' }
 
 export default function App() {
-  const { state: world, dispatch, refresh } = useWorld()
+  const { state: world, dispatch, refresh, openRecording, goLive } = useWorld()
   const [tab, setTab] = useState('God Mode')
   const [view, setView] = useState('city')
   const [light, setLight] = useState('auto')
@@ -25,10 +27,14 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [speed, setSpeed] = useState('2')
   const [error, setError] = useState('')
+  const [screen, setScreen] = useState('city')
+  const [wide, setWide] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [replay, setReplay] = useState(null) // { rec, at }: the recording and the next message to show
   const city = useRef(null)
   const inFlight = useRef(false)
 
-  const step = useCallback(async () => {
+  const liveStep = useCallback(async () => {
     if (inFlight.current) return
     inFlight.current = true
     setBusy(true)
@@ -44,14 +50,47 @@ export default function App() {
     }
   }, [dispatch])
 
+  const total = replay?.rec.messages.length ?? 0
+  const ended = replay !== null && replay.at >= total
+  const replayStep = useCallback(() => {
+    if (!replay || replay.at >= replay.rec.messages.length) return
+    dispatch(replay.rec.messages[replay.at])
+    setReplay({ ...replay, at: replay.at + 1 })
+  }, [replay, dispatch])
+  const step = replay ? replayStep : liveStep
+
   // Play runs one day, waits, then runs the next, so slow models never pile up requests.
   useEffect(() => {
     if (!playing || busy) return
+    if (ended) { setPlaying(false); return }
     const id = setTimeout(step, PAUSE[speed])
     return () => clearTimeout(id)
-  }, [playing, busy, speed, step])
+  }, [playing, busy, speed, step, ended])
+
+  const startReplay = (rec) => {
+    setPlaying(false)
+    setPicking(false)
+    setError('')
+    setSelected(null)
+    setFollow(false)
+    openRecording(rec)
+    setReplay({ rec, at: 1 })
+  }
+  const skipToEnd = () => {
+    setPlaying(false)
+    replay.rec.messages.slice(replay.at).forEach(dispatch)
+    setReplay({ ...replay, at: total })
+  }
+  const backToLive = async () => {
+    setPlaying(false)
+    setReplay(null)
+    setSelected(null)
+    setFollow(false)
+    try { await goLive() } catch (e) { setError(`Could not go back to the live city: ${e.message}`) }
+  }
 
   const openCitizen = (id) => { setSelected(id); setTab('People') }
+  const showCity = () => { setScreen('city'); setWide(false) }
   const openWard = (name) => { setWard(name); setTab('Wards') }
   const flash = useCallback((id) => dispatch({ type: 'flash-done', id }), [dispatch])
 
@@ -69,7 +108,8 @@ export default function App() {
   const last = world.lastTick
   const news = world.news
   let status = `${world.llm?.provider === 'mock' ? 'Offline rules, no AI model' : world.llm?.agent_model ?? ''}`
-  if (busy) status = 'Citizens are thinking…'
+  if (ended) status = 'End of the recording'
+  else if (busy) status = 'Citizens are thinking…'
   else if (last?.unanswered) status = `${last.unanswered} of ${last.thinkers} citizens got no answer`
   else if (last) status = last.thinkers ? `${last.thinkers} citizens reacted${last.seconds >= 0.1 ? ` in ${last.seconds.toFixed(1)}s` : ''}` : 'Quiet day, nobody spoke'
 
@@ -82,27 +122,41 @@ export default function App() {
         <h1>Namma <span>Matrix</span></h1>
         <div className="day">Day <b>{world.tick}</b></div>
         <div className="controls">
-          <button className="primary" onClick={() => { if (!playing) step(); setPlaying(!playing) }} disabled={!world.connected}>{playing ? 'Pause' : 'Play'}</button>
-          <button onClick={step} disabled={playing || busy || !world.connected}>Next day</button>
+          <button className="primary" onClick={() => { if (!playing) step(); setPlaying(!playing) }} disabled={replay ? ended : !world.connected}>{playing ? 'Pause' : 'Play'}</button>
+          <button onClick={step} disabled={playing || busy || (replay ? ended : !world.connected)}>{replay ? 'Next' : 'Next day'}</button>
           <div className="seg" role="group" aria-label="Speed">
             {Object.keys(PAUSE).map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s}×</button>)}
           </div>
         </div>
+        <div className="seg" role="group" aria-label="Screen">
+          <button aria-pressed={screen === 'city'} onClick={() => { setScreen('city'); setWide(false) }}>City</button>
+          <button aria-pressed={screen === 'stats'} onClick={() => setScreen('stats')}>Statistics</button>
+        </div>
+        <button onClick={() => setPicking(true)} disabled={busy || playing}>Recordings</button>
         <div className={`status ${busy ? 'busy' : ''}`} aria-live="polite">{status}</div>
         {world.usage?.cost_usd > 0 && <div className="cost">${world.usage.cost_usd.toFixed(4)} spent</div>}
       </header>
 
-      {(!world.connected || problem) && (
-        <div className="alert" role="alert">{world.connected ? problem : 'Lost the backend. Reconnecting…'}</div>
+      {picking && <Recordings onOpen={startReplay} onClose={() => setPicking(false)} />}
+      {replay && (
+        <div className="replay-bar">
+          <span><b>Recording</b> Played back from {when(replay.rec.meta.started)}, {source(replay.rec.meta)}. Nothing here is live.</span>
+          <button onClick={skipToEnd} disabled={ended}>Skip to the end</button>
+          <button onClick={backToLive}>Back to live</button>
+        </div>
+      )}
+      {((!world.connected && !replay) || problem) && (
+        <div className="alert" role="alert">{world.connected || replay ? problem : 'Lost the backend. Reconnecting…'}</div>
       )}
 
-      <main>
+      <main className={wide && screen === 'stats' ? 'wide' : ''}>
         <section className="stage">
           <CityCanvas
-            ref={city} world={world} view={view} light={light} selectedId={selected} follow={follow}
+            ref={city} world={world} view={view} light={light} hidden={screen === 'stats'} selectedId={selected} follow={follow}
             onCitizen={openCitizen} onWard={openWard} onUserPan={() => setFollow(false)} onFlashDone={flash}
           />
-          {news && <div className="news" key={news.id}><b>Breaking</b> {news.text}</div>}
+          {screen === 'stats' && <StatsScreen world={world} recording={Boolean(replay)} wide={wide} onWide={setWide} />}
+          {news && screen === 'city' && <div className="news" key={news.id}><b>Breaking</b> {news.text}</div>}
           {busy && (
             <div className="thinking"><i /><i /><i /> Day {world.tick + 1}: {answered ? `${answered} citizens have reacted, waiting for the rest` : 'citizens are thinking'}</div>
           )}
@@ -128,17 +182,17 @@ export default function App() {
           </nav>
           <div className="panel">
             {/* Kept mounted so a half-typed command or an open preview survives switching tabs. */}
-            <div hidden={tab !== 'God Mode'}><GodModePanel world={world} onApplied={step} busyDay={busy} /></div>
-            {tab === 'Opinions' && <OpinionsPanel world={world} onCitizen={(id) => { openCitizen(id); city.current.flyToCitizen(id) }} />}
-            {tab === 'Wards' && <WardsPanel world={world} selected={ward} onLocate={(n) => { setFollow(false); setWard(n); city.current.flyToWard(n) }} onLoaded={() => refresh(true)} busy={busy || playing} />}
+            <div hidden={tab !== 'God Mode'}><GodModePanel world={world} onApplied={liveStep} busyDay={busy} replay={Boolean(replay)} /></div>
+            {tab === 'Opinions' && <OpinionsPanel world={world} onCitizen={(id) => { openCitizen(id); showCity(); city.current.flyToCitizen(id) }} />}
+            {tab === 'Wards' && <WardsPanel world={world} selected={ward} onLocate={(n) => { setFollow(false); setWard(n); showCity(); city.current.flyToWard(n) }} onLoaded={() => refresh(true)} busy={busy || playing} replay={Boolean(replay)} />}
             {tab === 'People' && (
               <PeoplePanel
-                world={world} id={selected} follow={follow}
-                onSelect={(id) => { setSelected(id); if (id) city.current.flyToCitizen(id); else setFollow(false) }}
-                onFollow={(on) => { setFollow(on); if (on) city.current.flyToCitizen(selected) }}
+                replay={Boolean(replay)} world={world} id={selected} follow={follow}
+                onSelect={(id) => { setSelected(id); if (id) { showCity(); city.current.flyToCitizen(id) } else setFollow(false) }}
+                onFollow={(on) => { setFollow(on); if (on) { showCity(); city.current.flyToCitizen(selected) } }}
               />
             )}
-            {tab === 'Feed' && <FeedPanel world={world} onCitizen={(id) => { openCitizen(id); city.current.flyToCitizen(id) }} />}
+            {tab === 'Feed' && <FeedPanel world={world} onCitizen={(id) => { openCitizen(id); showCity(); city.current.flyToCitizen(id) }} />}
           </div>
         </aside>
       </main>

@@ -48,7 +48,7 @@ function drawCar(g, car, x, y, flat, night) {
   }
 }
 
-const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selectedId, follow, onCitizen, onWard, onUserPan, onFlashDone }, ref) {
+const CityCanvas = forwardRef(function CityCanvas({ world, view, light, hidden, selectedId, follow, onCitizen, onWard, onUserPan, onFlashDone }, ref) {
   const wrap = useRef(null)
   const canvas = useRef(null)
   const cam = useRef({ x: WW / 2, y: HH / 2, z: 0, to: null })
@@ -70,7 +70,7 @@ const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selected
 
   // The animation loop reads the newest props from here instead of restarting on each change.
   const live = useRef({})
-  live.current = { world, light, selectedId, follow, city, art, overlay, hover, onFlashDone }
+  live.current = { hidden, world, light, selectedId, follow, city, art, overlay, hover, onFlashDone }
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500)
@@ -139,6 +139,7 @@ const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selected
       raf = requestAnimationFrame(frame)
       const dt = Math.min(0.1, (ms - last) / 1000)
       last = ms
+      if (live.current.hidden) return // the statistics screen covers the city
       const { world, light, selectedId, follow, city, art, overlay, hover, onFlashDone } = live.current
       const wards = Object.fromEntries(world.wards.map((w) => [w.name, w]))
       const t = ms / 1000, wall = Date.now()
@@ -225,9 +226,9 @@ const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selected
 
       // Cranes go up while a ward has more people or jobs than it started with.
       for (const w of world.wards) {
-        const first = world.history[w.name]?.[0]
+        const first = world.stats[0]?.wards[w.name]
         if (!first) continue
-        const growth = Math.max(w.population / first.population, (w.it_jobs + w.other_jobs) / first.jobs) - 1
+        const growth = Math.max(w.population / first.population, (w.it_jobs + w.other_jobs) / (first.it_jobs + first.other_jobs)) - 1
         const n = growth > 0.004 ? Math.min(4, Math.ceil(growth * 40)) : 0
         city.craneSlots[w.name].slice(0, n).forEach(([x, y], i) => {
           const px = x * T + 6, py = y * T + 14, swing = calm ? 1 : Math.sin(t * 0.4 + i * 2)

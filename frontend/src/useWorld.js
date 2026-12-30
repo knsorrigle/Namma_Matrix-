@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useReducer } from 'react'
-import { connect, getCitizen, getFeed, getState } from './api.js'
-
-const HISTORY = 60 // ticks of ward history kept for the sparklines
+import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { connect, getCitizen, getFeed, getState, getStats } from './api.js'
 
 const initial = {
   connected: false,
@@ -15,36 +13,32 @@ const initial = {
   usage: null,
   lastTick: null,
   speech: {}, // id -> { text, post, action, tick, at } : the latest thing each citizen said
-  history: {}, // ward -> [{ tick, ...numbers }]
+  stats: [], // one row of numbers per day, from backend/app/stats.py
+  diary: {}, // id -> [{ tick, text }], what each citizen thought while we watched
   news: null, // the latest God Mode headline seen live
   flashes: [], // God Mode strikes waiting to be drawn: { id, wards }
 }
 
 let flashId = 0
 
-const pushHistory = (history, tickNo, wards) => {
-  const out = { ...history }
-  for (const w of wards) {
-    const prev = out[w.name] ?? []
-    if (prev.length && prev[prev.length - 1].tick === tickNo) continue
-    out[w.name] = [...prev, { tick: tickNo, mood: w.avg_mood, rent: w.rent_index, population: w.population, traffic: w.traffic, pollution: w.pollution, jobs: w.it_jobs + w.other_jobs }].slice(-HISTORY)
-  }
-  return out
-}
+// Days already known are replaced, so the socket and HTTP copies of one day never double up.
+const addDay = (stats, row) => (row ? [...stats.filter((r) => r.day < row.day), row] : stats)
 
 // Fold what citizens just thought, did and posted into the world.
 function hear(state, updates, tick) {
   const citizens = { ...state.citizens }
   const speech = { ...state.speech }
   const posts = []
+  const diary = { ...state.diary }
   const now = Date.now()
   updates.forEach((u, i) => {
     if (u.failed) return // the model never answered, so they have nothing new to say
     if (citizens[u.id]) citizens[u.id] = { ...citizens[u.id], ward: u.ward, mood: u.mood, thought: u.thought, last_action: u.action }
     speech[u.id] = { text: u.post || u.thought, post: Boolean(u.post), action: u.action, shifts: u.shifts ?? {}, tick, at: now + i * 350 }
+    diary[u.id] = [...(diary[u.id] ?? []), { tick, text: u.thought }]
     if (u.post) posts.push({ tick, citizen_id: u.id, name: u.name, ward: u.ward, text: u.post })
   })
-  return { citizens, speech, feed: [...posts.reverse(), ...state.feed].slice(0, 200) }
+  return { citizens, speech, diary, feed: [...posts.reverse(), ...state.feed].slice(0, 200) }
 }
 
 function reducer(state, msg) {
@@ -62,8 +56,8 @@ function reducer(state, msg) {
         tick: msg.tick,
         wards: msg.wards,
         citizens,
-        history: pushHistory(reset ? {} : state.history, msg.tick, msg.wards),
-        speech: reset ? {} : state.speech,
+        ...(reset ? { speech: {}, diary: {}, lastTick: null, news: null, flashes: [], feed: msg.feed ?? [] } : {}),
+        ...(msg.stats ? { stats: msg.stats } : {}),
         ...(msg.events ? { events: msg.events } : {}),
         ...(msg.llm ? { llm: msg.llm } : {}),
         ...(msg.usage ? { usage: msg.usage } : {}),
@@ -97,7 +91,7 @@ function reducer(state, msg) {
         wards: msg.wards,
         usage: msg.total_usage ?? state.usage,
         lastTick: { tick: msg.tick, seconds: msg.seconds, thinkers: msg.thinkers, unanswered: msg.unanswered ?? 0, error: msg.llm_error, shifts: Object.fromEntries(msg.citizens.map((u) => [u.id, u.shifts ?? {}])) },
-        history: pushHistory(state.history, msg.tick, msg.wards),
+        stats: addDay(state.stats, msg.stats),
       }
     }
     case 'godmode': {
@@ -117,22 +111,31 @@ function reducer(state, msg) {
   }
 }
 
-// The whole live world, kept in sync with the backend over the WebSocket.
+// The whole live world, kept in sync with the backend over the WebSocket. While a recording
+// plays, live messages are ignored so the two never mix.
 export function useWorld() {
   const [state, dispatch] = useReducer(reducer, initial)
+  const replaying = useRef(false)
 
   const refresh = useCallback(async (reset = false) => {
-    const [s, f] = await Promise.all([getState(), getFeed(100)])
-    dispatch({ type: 'state', ...s, reset })
+    const [s, f, st] = await Promise.all([getState(), getFeed(100), getStats()])
+    if (replaying.current) return
+    dispatch({ type: 'state', ...s, stats: st.rows, reset })
     dispatch({ type: 'feed', posts: f.posts })
     // Personas (gender, age, sector...) only come from the per-citizen route.
-    await Promise.all(s.citizens.map((c) => getCitizen(c.id).then((citizen) => dispatch({ type: 'details', citizen, tick: s.tick })).catch(() => {})))
+    await Promise.all(s.citizens.map((c) => getCitizen(c.id).then((citizen) => { if (!replaying.current) dispatch({ type: 'details', citizen, tick: s.tick }) }).catch(() => {})))
   }, [])
 
-  useEffect(() => connect(dispatch, (connected) => {
+  useEffect(() => connect((msg) => { if (!replaying.current) dispatch(msg) }, (connected) => {
     dispatch({ type: 'status', connected })
-    if (connected) refresh().catch(() => {})
+    if (connected && !replaying.current) refresh().catch(() => {})
   }), [refresh])
 
-  return { state, dispatch, refresh }
+  const openRecording = useCallback((rec) => {
+    replaying.current = true
+    dispatch({ ...rec.messages[0], reset: true, llm: { provider: rec.meta.provider, agent_model: rec.meta.model }, usage: {} })
+  }, [])
+  const goLive = useCallback(() => { replaying.current = false; return refresh(true) }, [refresh])
+
+  return { state, dispatch, refresh, openRecording, goLive }
 }

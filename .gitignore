@@ -6,6 +6,7 @@ __pycache__/
 backend/.env
 backend/runs/
 backend/data/snapshots/
+backend/data/recordings/
 # Raw survey and notes exports stay local; only the reviewed JSON is committed.
 backend/data/survey/
 

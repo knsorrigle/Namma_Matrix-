@@ -18,17 +18,20 @@ function Opinions({ opinions, shifts }) {
   })
 }
 
-function Person({ world, id, follow, onSelect, onFollow }) {
+function Person({ world, id, follow, onSelect, onFollow, replay }) {
   const c = world.citizens[id]
   const [full, setFull] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
+    if (replay) return
     let current = true
     setError('')
     getCitizen(id).then((d) => current && setFull(d)).catch((e) => current && setError(e.message))
     return () => { current = false }
-  }, [id, world.tick])
-  const d = full?.id === id ? full : null
+  }, [id, world.tick, replay])
+  // A recording carries the persona and each day's thought, not the full memory list.
+  const diary = (world.diary[id] ?? []).map((m) => `Day ${m.tick}: ${m.text}`)
+  const d = replay ? { ...c, memories: diary } : full?.id === id ? full : null
 
   return (
     <div>
@@ -60,7 +63,7 @@ function Person({ world, id, follow, onSelect, onFollow }) {
             <div><dt>Income</dt><dd>{d.income_band}</dd></div>
             <div><dt>Cares about</dt><dd>{d.traits.join(', ')}</dd></div>
           </dl>
-          <h3>Remembers</h3>
+          <h3>{replay ? 'Thoughts so far' : 'Remembers'}</h3>
           <ol className="memories">{d.memories.slice().reverse().map((m, i) => <li key={d.memories.length - i}>{m.replace(/^Tick (\d+):/, 'Day $1:')}</li>)}</ol>
         </>
       )}

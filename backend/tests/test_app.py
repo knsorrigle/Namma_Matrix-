@@ -20,6 +20,7 @@ from app.world import World
 def offline(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     monkeypatch.setattr("app.sim.SNAPSHOT_DIR", tmp_path)
+    monkeypatch.setattr("app.recording.RECORDINGS_DIR", tmp_path / "recordings")
 
 
 def test_seed_spreads_citizens_across_wards():
@@ -187,6 +188,34 @@ def test_residents_left_out_of_a_reply_are_asked_again():
     llm = Forgetful("a", "b")
     r = asyncio.run(Simulation(llm, World.seed(20)).tick())
     assert llm.asked == [3, 1] and r["unanswered"] == 0  # a quiet day is one call for three people
+
+
+def test_stats_keep_one_honest_row_per_day_and_survive_a_snapshot():
+    world = World.seed(20)
+    r = asyncio.run(Simulation(MockClient("a", "b"), world).run(4))
+    assert [row["day"] for row in world.stats] == [0, 1, 2, 3, 4]
+    last = world.stats[-1]
+    assert last["wards"]["Whitefield"]["rent_index"] == world.wards["Whitefield"].rent_index
+    assert all(sum(split) == 20 for split in last["split"].values())
+    assert last["thinkers"] == r[-1]["thinkers"] == sum(last["actions"].values()) and last["provider"] == "mock"
+    assert World.from_dict(json.loads(json.dumps(world.to_dict()))).stats == world.stats
+
+
+def test_recording_replays_the_run_as_it_happened():
+    from app.main import app
+    with TestClient(app) as client:
+        assert client.get("/recordings").json()["recordings"] == []  # nothing until a day has run
+        p = client.post("/godmode", json={"command": "Two MNCs open in Whitefield"}).json()
+        client.post("/godmode/apply", json={"preview_id": p["preview_id"]})
+        days = [client.post("/tick").json() for _ in range(3)]
+        [meta] = client.get("/recordings").json()["recordings"]
+        assert meta["days"] == 3 and len(meta["changes"]) == 1 and meta["provider"] == "mock"
+        rec = client.get(f"/recordings/{meta['id']}").json()
+        assert [m["type"] for m in rec["messages"]] == ["state", "godmode", "tick", "tick", "tick"]
+        assert rec["messages"][0]["tick"] == 0 and rec["messages"][0]["citizens"][0]["family"]
+        assert [m["stats"] for m in rec["messages"][2:]] == [d["stats"] for d in days]
+        assert client.get("/stats").json()["rows"][-1] == days[-1]["stats"]
+        assert client.get("/recordings/..%2F..%2Fwards").status_code == 404
 
 
 _real_sleep = asyncio.sleep
