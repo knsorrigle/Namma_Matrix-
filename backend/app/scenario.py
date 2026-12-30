@@ -78,6 +78,14 @@ def fields_of(event: dict, ward: str) -> list[str]:
     return list(dict.fromkeys(here or [c["field"] for c in event["changes"]]))
 
 
+# Money talk that needs a price in the news. In the first real run three people complained about
+# metro fares that nobody had announced.
+_MONEY = re.compile(r"\b(pric(e|es|ey|y|ing)|fares?|expensive|costly|cheap(er|est)?|ticket)\b|₹|\brs\.? ?\d", re.I)
+_MONEY_NEWS = ("pric", "fare", "tax", "gst", "cost", "fee", "free", "subsid", "cheap", "expens", "inflation", "petrol", "fuel", "toll", "rent")
+# American phrases the model falls back on; nobody in the city talks like this.
+_NOT_LOCAL = re.compile(r"\b(gigs?|snag(ged)?|paychecks?|no win|win-win|bucks|gonna|wanna|y'all|the kid|game.changer|bigger raise)\b", re.I)
+
+
 class Focus:
     """What one resident is asked to react to."""
 
@@ -111,6 +119,7 @@ class Focus:
         self.words |= {w for f in fields for w in FIELD_WORDS.get(f, ())}
 
         text = " ".join([*(f'{e["command"]} {e["summary"]}' for e in self.events), *self.texts]).lower()
+        self.money = _has(text, _MONEY_NEWS) or bool({"rent_index", "price_index"} & {*self.changes, *fields})
         topics = [t for e in self.events for f in fields_of(e, c.ward) for t in FIELD_TOPICS.get(f, ())]
         topics += [t for f in self.changes for t in FIELD_TOPICS.get(f, ()) if t != "government" or not self.lines]
         named = [t for stem, ts in WORD_TOPICS.items() if _has(text, [stem]) for t in ts]
@@ -138,6 +147,15 @@ class Focus:
         if self.quiet or not self.words:
             return True
         return _has(thought.lower(), self.words) or bool(post and _has(post.lower(), self.words))
+
+
+    def invents(self, text: str) -> bool:
+        """Talks about a price or fare although nothing in the news is about money."""
+        return not self.quiet and not self.money and bool(_MONEY.search(text or ""))
+
+
+def not_local(text: str) -> bool:
+    return bool(_NOT_LOCAL.search(text or ""))
 
 
 def too_similar(a: str, b: str) -> bool:

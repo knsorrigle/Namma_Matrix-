@@ -278,8 +278,9 @@ def test_the_cause_stays_in_the_prompt_while_rents_keep_moving():
 def test_every_resident_has_their_own_voice():
     from app.voice import load, voice_line
     names = {p["name"] for p in json.loads((DATA_DIR / "personas.json").read_text())["personas"]}
-    assert set(load()) == names and len({v["style"] for v in load().values()}) == len(names)
-    assert voice_line("Somebody new", 1).startswith("Voice:")
+    assert set(load()) == names and all(len(v["samples"]) == 2 and v["day"] for v in load().values())
+    assert len({v["style"] for v in load().values()}) == len(names)
+    assert voice_line("Somebody new", 1).startswith("Talks:")
 
 
 @pytest.mark.parametrize("command,field,ward,thought,ok", [
@@ -296,3 +297,23 @@ def test_word_check_knows_other_ways_to_say_it(command, field, ward, thought, ok
     w.tick_count = 1
     citizen = next(c for c in w.citizens.values() if c.ward == ward)
     assert Focus(w, citizen, {}).on_topic(thought) is ok
+
+
+def test_made_up_prices_and_american_phrases_get_a_second_try():
+    """Kinds of answers seen in the first run on gpt-oss-20b, where the news was only about a metro line."""
+    bad = {"c01": "Metro is open, so more gigs for me.", "c04": "The metro is nice but the fare is too expensive."}
+    shifts = [{"topic": "metro", "shift": -0.3, "why": "too costly for me"}]
+    def say(x, call):
+        if call == 1 and x["id"] in bad:
+            return {"thought": bad[x["id"]]}
+        return {"thought": f"One stop from the metro, and still I am late, {x['id']}", "opinions": shifts}
+    _, llm, days = run_scenario("Metro line opens in Whitefield", say)
+    said = days[0]["citizens"]
+    assert all("still I am late" in c["thought"] for c in said)
+    assert "add no facts" in llm.prompts[-1] and not any(c["shifts"] for c in said)  # an invented reason moves nobody
+
+
+def test_prices_are_fine_when_the_news_is_about_money():
+    say = lambda x, n: {"thought": f"GST again, everything costly for {x['id']}"}
+    _, llm, _ = run_scenario("GST rises on everything", say)
+    assert not any("add no facts" in p for p in llm.prompts)

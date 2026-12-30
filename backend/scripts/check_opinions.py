@@ -22,7 +22,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 from app.agents import run_agents  # noqa: E402
 from app.godmode import GodMode, GodModeError  # noqa: E402
 from app.llm import make_llm  # noqa: E402
-from app.scenario import Focus  # noqa: E402
+from app.scenario import Focus, not_local  # noqa: E402
 from app.world import World  # noqa: E402
 
 COMMAND = "Three MNCs open in Whitefield"
@@ -53,14 +53,16 @@ async def main() -> None:
         if r["failed"]:
             print(f"[no answer]   {r['name']}")
             continue
-        ok = focus[r["id"]].on_topic(r["thought"], r["post"])
-        good += ok
+        f = focus[r["id"]]
+        flag = "off topic" if not f.on_topic(r["thought"], r["post"]) else \
+            "made-up price" if f.invents(r["thought"]) else "not local" if not_local(r["thought"]) else "ok"
+        good += flag == "ok"
         c = world.citizens[r["id"]]
-        print(f"[{'on topic' if ok else 'CHECK ME'}]  {c.name}, {c.job}, {r['ward']} ({r['action']})\n    {r['thought']}")
+        print(f"[{flag}]  {c.name}, {c.job}, {r['ward']} ({r['action']})\n    {r['thought']}")
         for topic, s in r["shifts"].items():
             print(f"    {topic} {s['by']:+.2f}: {s['why']}")
     u = llm.usage
-    print(f"\n{good} of {len(results)} mention what happened (a word check: read them yourself for sense).")
+    print(f"\n{good} of {len(results)} passed the word checks (read them yourself for sense and voice).")
     print(f"Used {u.calls} requests and {u.prompt_tokens + u.completion_tokens:,} tokens.")
     if llm.last_error:
         print(llm.last_error)
