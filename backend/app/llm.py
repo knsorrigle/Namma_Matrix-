@@ -127,6 +127,8 @@ class OpenAICompatClient(LLMClient):
         }
         if self.provider == "groq" and "gpt-oss" in model:
             body["reasoning_effort"] = "low"  # keeps hidden reasoning tokens (and cost) down
+            if kind != "godmode":
+                body["temperature"] = 1.0  # OpenAI's recommended setting for gpt-oss; lower made people sound alike
         delay = 1.0
         last: Exception | None = None
         for attempt in range(self.max_retries + 1):

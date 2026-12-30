@@ -10,32 +10,45 @@ from typing import Any, Awaitable, Callable, Literal, Optional
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .llm import LLMClient
-from .opinions import TOPICS, apply_shift, prompt_lines
+from .opinions import TOPICS, apply_shift, prompt_lines, strongest
+from .scenario import Focus, not_local, too_similar
+from .voice import day_line, samples, voice_line
 from .world import PEOPLE_PER_CITIZEN, Citizen, Ward, World, clamp
 
 log = logging.getLogger("namma.agents")
 
 Action = Literal["stay", "move_ward", "change_job", "complain", "celebrate", "post"]
 
-SYSTEM_PROMPT = """You voice residents of Bengaluru in a city simulation. Take each resident in turn and think as that one person, in first person, in plain everyday English (a few local words are fine). They are different people who have not talked to each other: never give two of them the same thought or wording.
+SYSTEM_PROMPT = """You write what residents of Bengaluru say to a friend when they hear some news. Each resident is a different person with their own way of talking. Someone who knows them should recognise who is speaking without seeing the name.
+
+How to write each one:
+1. "moment": first pick one small, real moment in THEIR day that this news touches (under 8 words). Use "Their day": a rider on his own bike does not go to the metro station, a home worker has no commute.
+2. "thought": then say it the way they talk. Copy the rhythm, sentence length and attitude of "Other days they said", never its words or subject. Start from the moment, not from the news, but mention the news in passing so a stranger knows what it is about.
+
+Example news: "The old market is shifting to a new building."
+Bad, a summary that could be anyone: "The market move means better facilities and more customers. I'll save time and earn more."
+Good, a flower seller: "Twenty years I sat near that gate. In the new building who will find me, second floor?"
+Good, a college student: "bro the market is moving and my shortcut to college is also going with it"
+Good, a retired teacher: "New building it seems. The cows will be most confused, no?"
 
 Rules:
-- Each reacts only to what they would plausibly notice: their own ward, their job, their money, their family, the news they heard.
-- Be respectful. Never stereotype or generalise about any caste, religion, community, language group, gender or region. Do not mention anyone's caste or religion. No slurs, no hate, no calls to violence.
-- Keep "thought" to 1-2 sentences and "post" (if any) under 200 characters, like a short social media post.
-- "mood_delta" is how much this changes their mood, between -0.3 and 0.3.
-- "action" must be one of: stay, move_ward, change_job, complain, celebrate, post. Most days the answer is "stay". Use move_ward only for a serious reason, and then set "target_ward" to one of the ward names given; otherwise target_ward is null.
-- "post" is null unless they would actually post something. In a group, usually one or two people post.
-- They think for themselves. Each already holds opinions, listed with a stance from -1 (disagree) to +1 (agree). Their thought, action and post must fit those. The same news can push two people in opposite directions.
-- "opinions" lists only the topics today really touched, at most 2, often none. "shift" is between -0.3 and 0.3: positive means they now agree MORE with the statement, negative means LESS. "why" is their own reason, first person, under 15 words.
-Topics:
+- React to the "React to" line and to nothing else. UP and DOWN are facts: never reverse them.
+- Never add facts. No prices, fares, ticket costs, dates, companies or politicians unless the news states them.
+- People disagree: job, income and opinions decide who is pleased and who is not. Some are only amused or not bothered.
+- Indian English as spoken here: "only" for stress, "no?" or "it seems" at the end, "hike" and "salary", never American phrases like "gigs", "snag", "paycheck", "raise", "no win". Use the local word after "Fits today" once if it sits naturally. No made-up spellings, no accent jokes.
+- No two residents may start the same way or make the same point.
+- Never stereotype or generalise about any caste, religion, community, language group, gender or region, and do not mention anyone's caste or religion. No slurs, no hate, no calls to violence.
+
+Fields:
+- "thought": under 35 words. "post": null unless they would really post; in a group one or two do. Under 200 characters, same voice, not a repeat of the thought.
+- "mood_delta": how much this changes their mood, -0.3 to 0.3.
+- "action": one of stay, move_ward, change_job, complain, celebrate, post. Most days "stay". Use move_ward only for a serious reason, with "target_ward" set to one of the ward names given; otherwise target_ward is null.
+- "opinions": only from the ones listed for that resident, only if this news really moves them, at most 2, often []. "shift" is -0.3 to 0.3: positive means they now agree MORE with the statement, negative LESS. "why": their own reason in their own voice, 5 to 15 words.
+Opinion statements:
 """ + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items()) + """
 
 Reply with ONLY a JSON object, no other text, with one entry per resident and their id copied exactly:
-{"residents": [{"id": str, "thought": str, "mood_delta": float, "action": str, "target_ward": str|null, "post": str|null, "opinions": [{"topic": str, "shift": float, "why": str}]}]}"""
-
-FIELD_LABELS = {"rent_index": "rent", "it_jobs": "IT jobs", "other_jobs": "non-IT jobs", "price_index": "prices",
-                "traffic": "traffic", "pollution": "pollution", "population": "population"}
+{"residents": [{"id": str, "moment": str, "thought": str, "mood_delta": float, "action": str, "target_ward": str|null, "post": str|null, "opinions": [{"topic": str, "shift": float, "why": str}]}]}"""
 
 
 class Shift(BaseModel):
@@ -78,33 +91,37 @@ class Decision(BaseModel):
         return str(v).strip().lower().replace(" ", "_") if v is not None else "stay"
 
 
-def describe_changes(changes: dict[str, float]) -> list[str]:
-    return [f"{FIELD_LABELS.get(f, f)} {'up' if pct > 0 else 'down'} {abs(pct):.1f}%" for f, pct in changes.items()]
-
-
-def describe_ward(w: Ward, changes: dict[str, float]) -> str:
+def describe_ward(w: Ward) -> str:
     return (f"- {w.name}: {w.description} Rent index {w.rent_index:.0f} (city avg 100), prices {w.price_index:.0f}, "
-            f"traffic {w.traffic:.2f}/1, pollution {w.pollution:.2f}/1. "
-            f"Changed since last time: {', '.join(describe_changes(changes)) or 'nothing measurable'}.")
+            f"traffic {w.traffic:.2f}/1, pollution {w.pollution:.2f}/1.")
 
 
-def describe_resident(c: Citizen, quiet: bool) -> str:
+def describe_resident(c: Citizen, focus: Focus, day: int) -> str:
+    # Only the opinions this news can touch. Showing all five invited answers about the other four.
+    topics = focus.topics or [strongest(c.opinions)]
     lines = [f"[{c.id}] {c.name}, {c.age}, {c.gender}, {c.job}, {c.income_band} income, lives in {c.ward}. "
-             f"Speaks {c.language}. Family: {c.family}. Is / cares about: {', '.join(c.traits)}. Mood {c.mood:+.2f}.",
-             "Opinions: " + "; ".join(prompt_lines(c.opinions)),
-             "Remembers: " + " | ".join(c.memories[-4:])]
-    if c.pending_news:
-        lines.append("News they just heard: " + " | ".join(c.pending_news))
-    elif quiet:
-        lines.append("Nothing special happened to them today. Say what is on their mind about their life or this "
-                     "city, from their opinions and memories, without repeating an earlier thought.")
+             f"Family: {c.family}. Is / cares about: {', '.join(c.traits)}. Mood {c.mood:+.2f}. {day_line(c.name)}".rstrip(),
+             "Opinions before this: " + "; ".join(prompt_lines({t: c.opinions[t] for t in topics}))]
+    if c.last_thought_tick >= 0 and c.current_thought:
+        lines.append(f"Already said, so say something different: {c.current_thought[:160]}")
+    lines.append("React to: " + focus.describe(c.ward))
+    lines.append(voice_line(c.name, day))  # last, right before they speak: earlier in the block it was ignored
     return "\n".join(lines)
 
 
-def build_prompt(world: World, group: list[Citizen], changes: dict[str, dict[str, float]]) -> str:
-    return "\n".join(["Wards:", *(describe_ward(w, changes.get(n, {})) for n, w in world.wards.items()), "",
-                      "Residents:", *(describe_resident(c, not changes.get(c.ward)) + "\n" for c in group),
-                      f"How does each of these {len(group)} react? Reply with the JSON object only."])
+def build_prompt(world: World, group: list[Citizen], changes: dict[str, dict[str, float]], missed: bool = False) -> str:
+    home = {c.ward for c in group}
+    others = [f"{n} (rent index {w.rent_index:.0f})" for n, w in world.wards.items() if n not in home]
+    lines = ["Wards:", *(describe_ward(w) for n, w in world.wards.items() if n in home)]
+    if others:
+        lines.append(f"Other wards: {', '.join(others)}.")
+    lines += ["", "Residents:", *(describe_resident(c, Focus(world, c, changes.get(c.ward, {})), world.tick_count) + "\n"
+                                  for c in group)]
+    if missed:
+        lines.append("Their first answers did not mention what happened, repeated an old line, made up a price, or sounded "
+                     "American. Mention the news, add no facts, and sound like them this time.")
+    lines.append(f"How does each of these {len(group)} react? Reply with the JSON object only.")
+    return "\n".join(lines)
 
 
 def who_thinks(world: World, changes: dict[str, dict[str, float]]) -> list[Citizen]:
@@ -130,11 +147,12 @@ def batch_size(provider: str) -> int:
 
 
 async def think(llm: LLMClient, world: World, group: list[Citizen],
-                changes: dict[str, dict[str, float]]) -> dict[str, Decision]:
-    """One model call for a group. Anyone missing or garbled in the reply is asked for once more."""
+                changes: dict[str, dict[str, float]], missed: bool = False) -> dict[str, Decision]:
+    """One model call for a group. Anyone missing or garbled in the reply is asked for once more.
+    ``missed`` marks the single second try for answers that ignored the scenario."""
     done: dict[str, Decision] = {}
     cheapest = world.cheapest_ward()
-    for attempt in range(2):
+    for attempt in range(1 if missed else 2):
         todo = [c for c in group if c.id not in done]
         if not todo:
             break
@@ -142,7 +160,7 @@ async def think(llm: LLMClient, world: World, group: list[Citizen],
                                   "news": c.pending_news, "mood": c.mood, "opinions": c.views(),
                                   "cheapest_ward": cheapest if cheapest != c.ward else None} for c in todo]}
         try:
-            raw = await llm.complete_json("agent", SYSTEM_PROMPT, build_prompt(world, todo, changes), context)
+            raw = await llm.complete_json("agent", SYSTEM_PROMPT, build_prompt(world, todo, changes, missed), context)
         except RuntimeError as exc:
             log.error("%s: LLM failed: %s", ", ".join(c.id for c in todo), exc)
             break
@@ -162,9 +180,17 @@ async def think(llm: LLMClient, world: World, group: list[Citizen],
     missing = [c for c in group if c.id not in done]
     for c in missing:
         done[c.id] = Decision(thought=c.current_thought or "Just getting through the day.", failed=True)
-    if missing and not llm.last_error:
+    if missing and not missed and not llm.last_error:
         llm.last_error = "LLM call failed: the model's reply left out some residents"
     return done
+
+
+def misses(world: World, c: Citizen, d: Decision, changes: dict[str, float]) -> bool:
+    """True if the answer ignores what happened, makes up a price, sounds American or repeats an old line."""
+    focus = Focus(world, c, changes)
+    return not d.failed and (not focus.on_topic(d.thought, d.post) or focus.invents(d.thought) or focus.invents(d.post or "")
+                             or not_local(f"{d.thought} {d.post or ''}")
+                             or any(too_similar(d.thought, old) for old in (*samples(c.name), c.current_thought)))
 
 
 def apply_decision(world: World, c: Citizen, d: Decision, changes: dict[str, float]) -> dict[str, Any]:
@@ -173,6 +199,8 @@ def apply_decision(world: World, c: Citizen, d: Decision, changes: dict[str, flo
     if d.failed:  # no answer: leave them as they were, and let them hear the news again next tick
         return {"id": c.id, "name": c.name, "ward": c.ward, "thought": c.current_thought, "action": "stay",
                 "mood": c.mood, "post": None, "shifts": {}, "failed": True}
+    focus = Focus(world, c, changes)
+    allowed = focus.topics  # before a move: it is about the ward they reacted from
     note = ""
     action = d.action
     if action == "move_ward":
@@ -205,7 +233,7 @@ def apply_decision(world: World, c: Citizen, d: Decision, changes: dict[str, flo
     c.remember(f"Tick {world.tick_count}: {d.thought}{heard} {note}".strip())
     shifts = {}
     for s in d.opinions:
-        if action == "move_ward" and s.topic == "my_area":
+        if s.topic not in allowed or focus.invents(s.why) or (action == "move_ward" and s.topic == "my_area"):
             continue
         applied = apply_shift(c.opinions[s.topic], s.shift, s.why, c.traits)
         if abs(applied) >= 0.01:
@@ -229,14 +257,35 @@ async def run_agents(llm: LLMClient, world: World, changes: dict[str, dict[str, 
     thinkers = sorted(who_thinks(world, changes), key=lambda c: order[c.ward])
     size = batch_size(llm.provider)
 
-    async def run_group(group: list[Citizen]) -> list[dict[str, Any]]:
-        decisions = await think(llm, world, group, changes)
-        out = []
-        for c in group:
-            out.append(apply_decision(world, c, decisions[c.id], changes.get(c.ward, {})))
-            if on_thought:
-                await on_thought(out[-1])
-        return out
+    out: list[dict[str, Any]] = []
+    held: list[tuple[Citizen, Decision]] = []
 
-    groups = [thinkers[i:i + size] for i in range(0, len(thinkers), size)]
-    return [r for part in await asyncio.gather(*map(run_group, groups)) for r in part]
+    async def settle(c: Citizen, d: Decision) -> None:
+        out.append(apply_decision(world, c, d, changes.get(c.ward, {})))
+        if on_thought:
+            await on_thought(out[-1])
+
+    async def run_group(group: list[Citizen]) -> None:
+        decisions = await think(llm, world, group, changes)
+        for c in group:
+            d = decisions[c.id]
+            if llm.provider != "mock" and misses(world, c, d, changes.get(c.ward, {})):
+                held.append((c, d))
+            else:
+                await settle(c, d)
+
+    await asyncio.gather(*(run_group(thinkers[i:i + size]) for i in range(0, len(thinkers), size)))
+    if held:  # one extra call a day at most, however many missed: the free tier counts requests
+        again = held[:size]
+        log.info("%d answer(s) need a second try, asking again: %s", len(held), ", ".join(c.name for c, _ in again))
+        error = llm.last_error
+        second = await think(llm, world, [c for c, _ in again], changes, missed=True)
+        llm.last_error = error  # they do have a first answer, so a failed second try is not an outage
+        for c, first in held:
+            d = second.get(c.id)
+            if d is None or d.failed or misses(world, c, d, changes.get(c.ward, {})):
+                log.warning("%s still not right: %s", c.name, first.thought)
+                d = first
+            await settle(c, d)
+    place = {c.id: i for i, c in enumerate(thinkers)}
+    return sorted(out, key=lambda r: place[r["id"]])

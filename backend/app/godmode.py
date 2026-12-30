@@ -59,8 +59,9 @@ Rules:
 - Only use the ward names and field names above. If the command names a place that is not one of these wards, map it to the nearest listed ward or leave it out.
 - op is "multiply" (relative change, e.g. 1.15 = +15%), "add" (absolute) or "set". Prefer multiply. Keep multiply between {MIN_MULTIPLY} and {MAX_MULTIPLY}.
 - Model indirect effects briefly and plausibly (e.g. a heavy tax on new companies means fewer jobs than without it). Do not invent effects on fields the command clearly does not touch.
+- Metro lines, buses, roads and flyovers change traffic, not job counts. Only change jobs if the command is about companies, factories, hiring or layoffs.
 - If the command is not about the city at all, return an empty changes list.
-- "summary" is one short neutral news-style sentence describing what happened, as residents would hear it. Do not mention caste, religion or community.
+- "summary" is one short neutral news-style sentence describing what happened, as residents would hear it. State only what the command says, without predicting benefits. Do not mention caste, religion or community.
 
 Reply with ONLY a JSON object:
 {{"changes": [{{"ward": str, "field": str, "op": "multiply"|"add"|"set", "value": number}}], "summary": str}}"""

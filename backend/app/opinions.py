@@ -96,7 +96,7 @@ def _leanings(c: "Citizen", rent_index: float) -> dict[str, list[tuple[float, st
             (-0.35 if driver else 0, "every new metro station means fewer rides for me"),
             (0.35 if it else 0, "the metro saves me from sitting in office traffic"),
             (-0.25 if c.ward == "Yelahanka" else 0, "the metro still isn't close to my home"),
-            (-0.2 if low and not driver else 0, "the bus is still cheaper for me than the metro"),
+            (-0.2 if low and not driver else 0, "I manage with the bus, the metro never felt made for me"),
             (0.2 if "clean environment" in t else 0, "more metro means fewer vehicles and cleaner air"),
             (0.2 if c.age < 30 else 0.1, "it is the one thing in this city that runs on time"),
         ],
