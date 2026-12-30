@@ -146,7 +146,8 @@ The React dashboard in `frontend/` uses the routes above. It expects this backen
 
 ## Trying the citizens' opinions
 
-`python scripts/check_opinions.py "Metro line opens in Whitefield"` runs one day in a throwaway city
-with your real model and prints what everyone said, whether each answer mentions what happened, and
-how many requests it used. The check looks for words, so it cannot judge whether an opinion is sensible.
-An answer that ignores the news is asked for again, with at most one extra call a day for the whole city.
+`python scripts/check_opinions.py` runs four days of different news in a throwaway city with your real
+model and prints what everyone said, marking repeated lines and answers that miss the news. Pass your own
+commands, one per day, with "-" for a day without news. The checks look for words, so they cannot judge
+whether an opinion is sensible.
+An answer that ignores the news is asked for again, with at most one extra call a day for the whole city. If the second answer is about another story or repeats an old line, that citizen says nothing that day.

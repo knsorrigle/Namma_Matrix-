@@ -28,7 +28,7 @@
   },
   "Anusha Q.": {
    "style": "Plain and hopeful, short sentences. Thinks house by house and month by month.",
-   "day": "walks between four houses for cooking and cleaning, paid monthly by each",
+   "day": "walks between four flats of office families for cooking and cleaning, paid monthly by each",
    "words": [
     "akka = elder sister",
     "kastam = hardship"
@@ -40,7 +40,7 @@
   },
   "Rahul M.": {
    "style": "Blunt, quick and restless. Talks in orders, kilometres and petrol. Loud when something is unfair.",
-   "day": "rides his own bike all day, paid per order, pays his own petrol",
+   "day": "rides his own bike all day, paid per order, mostly offices and flats, pays his own petrol",
    "words": [
     "yaar = friend",
     "bhai = brother",
@@ -77,7 +77,7 @@
   },
   "Girish E.": {
    "style": "Chatty man at the counter. Explains the city through idlis, coffee and what customers said today.",
-   "day": "runs a small standing-only eatery from 6 am, buys vegetables himself",
+   "day": "runs a small standing-only eatery from 6 am; most customers are office people",
    "words": [
     "swamy = sir, friendly",
     "vyapara = business",
@@ -90,7 +90,7 @@
   },
   "Kavya T.": {
    "style": "Firm, no drama. Talks about shifts, her child and what must get done by tonight.",
-   "day": "shifts at an office gate, takes the bus, her child stays with a neighbour",
+   "day": "guards a tech park gate in shifts, takes the bus, her child stays with a neighbour",
    "words": [
     "kelsa = work",
     "parvagilla = it's okay, managing"
@@ -283,7 +283,7 @@
   },
   "Vignesh F.": {
    "style": "Storyteller. Repeats what a passenger said, then gives his own verdict with the day's earnings.",
-   "day": "drives an app cab, airport runs, sleeps between trips",
+   "day": "drives an app cab, office and airport runs, sleeps between trips",
    "words": [
     "saar = sir",
     "summa = simply, for nothing"

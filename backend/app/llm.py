@@ -200,7 +200,9 @@ def mock_agent(ctx: dict[str, Any]) -> dict[str, Any]:
            "opinions": mock_shifts(p, changes, news_text)}
     if topic:
         out["thought"] = f"I keep thinking, {views[topic]['why']}."
-    if rent > 1.5:
+    if jobs < -2 and abs(jobs) > abs(rent):  # the closures are the story, not the rent they bring down
+        out.update(thought="People are talking about job cuts. I hope my workplace is safe.", mood_delta=-0.2)
+    elif rent > 1.5:
         if low:
             out.update(thought=f"Rent in {ward} keeps rising. On my income I may have to move somewhere cheaper.",
                        mood_delta=-0.2, action="move_ward" if ctx.get("mood", 0) < -0.3 else "complain",
@@ -210,7 +212,7 @@ def mock_agent(ctx: dict[str, Any]) -> dict[str, Any]:
             out.update(thought=f"Rents in {ward} are up. I can manage, but it's adding up.", mood_delta=-0.05)
     elif rent < -1.5:
         out.update(thought=f"Rents in {ward} eased a bit. Maybe I can save something this month.", mood_delta=0.1)
-    elif jobs > 2 or "compan" in news_text or "mnc" in news_text:
+    elif jobs > 2 or (jobs >= 0 and ("compan" in news_text or "mnc" in news_text)):
         if it:
             out.update(thought="New companies hiring nearby. Good time to look for a better offer.",
                        mood_delta=0.2, action="change_job" if p.get("income_band") != "high" else "celebrate",
@@ -218,8 +220,6 @@ def mock_agent(ctx: dict[str, Any]) -> dict[str, Any]:
         else:
             out.update(thought="More offices coming. More customers maybe, but surely more traffic and higher rent.",
                        mood_delta=0.0, action="post", post=f"New offices in {ward}. Hope the roads can take it.")
-    elif jobs < -2:
-        out.update(thought="People are talking about job cuts. I hope my workplace is safe.", mood_delta=-0.2)
     if "tax" in news_text:
         out["thought"] += " And a new tax; somehow it always reaches ordinary people."
         out["mood_delta"] = round(out["mood_delta"] - 0.05, 3)
@@ -237,7 +237,7 @@ def mock_agent(ctx: dict[str, Any]) -> dict[str, Any]:
 _FIELD_WORDS = [
     (r"\b(mnc|compan|tech park|it park|startup|office)", "it_jobs", "multiply", 1.15),
     (r"\b(factor|industr|manufactur)", "other_jobs", "multiply", 1.1),
-    (r"\b(layoff|shut|close)", "it_jobs", "multiply", 0.9),
+    (r"\b(layoff|lay off|shut|clos)", "it_jobs", "multiply", 0.9),
     (r"\b(metro|flyover|bus)", "traffic", "multiply", 0.85),
     (r"\b(rent control|rent cap)", "rent_index", "multiply", 0.95),
     (r"\b(flood|garbage|smog|pollut)", "pollution", "add", 0.1),
@@ -250,16 +250,21 @@ def mock_godmode(ctx: dict[str, Any]) -> dict[str, Any]:
     cmd = ctx.get("command", "").lower()
     wards = [w for w in ctx.get("wards", []) if w.lower() in cmd] or list(ctx.get("wards", []))
     changes = []
+    closing = re.search(r"\b(layoff|lay off|shut|clos)", cmd)
     for pattern, fld, op, value in _FIELD_WORDS:
+        if closing and fld == "it_jobs" and value > 1:
+            continue  # "ten companies shut down" is not ten companies arriving
         if re.search(pattern, cmd):
             for w in wards:
                 changes.append({"ward": w, "field": fld, "op": op, "value": value})
-    m = re.search(r"\b(three|two|four|five|\d+)\s+(mnc|compan)", cmd)
+    m = re.search(r"\b(three|two|four|five|ten|\d+)\s+(?:it |tech |big )?(mnc|compan)", cmd)
     if m:  # scale the jobs boost by how many companies
-        n = {"two": 2, "three": 3, "four": 4, "five": 5}.get(m.group(1)) or int(m.group(1))
+        n = {"two": 2, "three": 3, "four": 4, "five": 5, "ten": 10}.get(m.group(1)) or int(m.group(1))
         for c in changes:
             if c["field"] == "it_jobs" and c["op"] == "multiply" and c["value"] > 1:
-                c["value"] = round(1 + 0.05 * n, 3)
+                c["value"] = round(min(1 + 0.05 * n, 3), 3)
+            elif c["field"] == "it_jobs" and c["op"] == "multiply":
+                c["value"] = round(max(1 - 0.03 * n, 0.5), 3)
     if "tax" in cmd:
         for w in wards:  # heavy tax dampens the hiring and pushes prices a little
             for c in changes:
