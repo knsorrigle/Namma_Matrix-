@@ -1,53 +1,103 @@
-import { useEffect, useReducer } from 'react'
-import { connect } from './api.js'
+import { useCallback, useEffect, useReducer } from 'react'
+import { connect, getCitizen, getFeed, getState } from './api.js'
 
-const initial = { connected: false, playing: false, bubbles: {}, tick: 0, simDate: '', provider: '', wards: [], city: {}, citizens: {}, feed: [], events: [], opinions: {}, lastTick: null }
+const HISTORY = 60 // ticks of ward history kept for the sparklines
+
+const initial = {
+  connected: false,
+  loaded: false,
+  tick: 0,
+  wards: [],
+  citizens: {}, // id -> summary merged with the full persona once fetched
+  feed: [],
+  events: [],
+  llm: null,
+  usage: null,
+  lastTick: null,
+  speech: {}, // id -> { text, post, action, tick, at } : the latest thing each citizen said
+  history: {}, // ward -> [{ tick, ...numbers }]
+  news: null, // the latest God Mode headline seen live
+  flashes: [], // God Mode strikes waiting to be drawn: { id, wards }
+}
+
+let flashId = 0
+
+const pushHistory = (history, tickNo, wards) => {
+  const out = { ...history }
+  for (const w of wards) {
+    const prev = out[w.name] ?? []
+    if (prev.length && prev[prev.length - 1].tick === tickNo) continue
+    out[w.name] = [...prev, { tick: tickNo, mood: w.avg_mood, rent: w.rent_index, population: w.population, traffic: w.traffic, pollution: w.pollution, jobs: w.it_jobs + w.other_jobs }].slice(-HISTORY)
+  }
+  return out
+}
 
 function reducer(state, msg) {
   switch (msg.type) {
     case 'status':
       return { ...state, connected: msg.connected }
-    case 'hello':
+    case 'state': {
+      // Sent by the socket on connect, and fetched after a snapshot loads. Resets the view.
+      const citizens = {}
+      for (const c of msg.citizens) citizens[c.id] = { ...(state.citizens[c.id] ?? {}), ...c }
+      const reset = msg.reset || msg.tick < state.tick
       return {
         ...state,
+        loaded: true,
         tick: msg.tick,
-        simDate: msg.sim_date,
-        provider: msg.llm_provider,
-        playing: msg.playing,
         wards: msg.wards,
-        city: msg.city,
-        citizens: Object.fromEntries(msg.citizens.map((c) => [c.id, c])),
-        events: msg.events,
-        opinions: msg.opinions || {},
-      }
-    case 'tick': {
-      const citizens = { ...state.citizens }
-      const bubbles = { ...state.bubbles }
-      for (const u of msg.citizens) {
-        bubbles[u.id] = { text: u.post || u.thought, post: Boolean(u.post), action: u.action, tick: msg.tick }
-        const c = citizens[u.id]
-        if (!c) continue
-        citizens[u.id] = {
-          ...c,
-          state: { ...c.state, ward_id: u.ward_id, mood: u.mood, last_thought: u.thought, last_action: u.action },
-        }
-      }
-      return {
-        ...state,
-        tick: msg.tick,
-        simDate: msg.sim_date,
-        wards: msg.wards,
-        city: msg.city,
         citizens,
-        bubbles,
-        feed: [...msg.feed.slice().reverse(), ...state.feed].slice(0, 100),
-        events: [...state.events, ...msg.events.filter((e) => !state.events.some((x) => x.tick === e.tick && x.headline === e.headline))],
-        opinions: msg.opinions || state.opinions,
-        lastTick: msg,
+        history: pushHistory(reset ? {} : state.history, msg.tick, msg.wards),
+        speech: reset ? {} : state.speech,
+        ...(msg.events ? { events: msg.events } : {}),
+        ...(msg.llm ? { llm: msg.llm } : {}),
+        ...(msg.usage ? { usage: msg.usage } : {}),
       }
     }
-    case 'godmode':
-      return { ...state, events: [...state.events, msg.event] }
+    case 'feed':
+      return { ...state, feed: msg.posts }
+    case 'details': {
+      const c = state.citizens[msg.citizen.id]
+      if (!c) return state
+      const { mood, current_thought, last_action, ward, ...persona } = msg.citizen
+      return { ...state, citizens: { ...state.citizens, [c.id]: { ...c, ...persona, detailTick: msg.tick } } }
+    }
+    case 'tick': {
+      if (msg.tick <= state.tick && state.lastTick?.tick === msg.tick) return state // already seen (socket + HTTP)
+      const citizens = { ...state.citizens }
+      const speech = { ...state.speech }
+      const now = Date.now()
+      const posts = []
+      msg.citizens.forEach((u, i) => {
+        const c = citizens[u.id]
+        if (c) citizens[u.id] = { ...c, ward: u.ward, mood: u.mood, thought: u.thought, last_action: u.action }
+        speech[u.id] = { text: u.post || u.thought, post: Boolean(u.post), action: u.action, tick: msg.tick, at: now + i * 350 }
+        if (u.post) posts.push({ tick: msg.tick, citizen_id: u.id, name: u.name, ward: u.ward, text: u.post })
+      })
+      return {
+        ...state,
+        tick: msg.tick,
+        wards: msg.wards,
+        citizens,
+        speech,
+        feed: [...posts.reverse(), ...state.feed].slice(0, 200),
+        usage: msg.total_usage ?? state.usage,
+        lastTick: { tick: msg.tick, seconds: msg.seconds, thinkers: msg.thinkers, changes: msg.changes, usage: msg.usage },
+        history: pushHistory(state.history, msg.tick, msg.wards),
+      }
+    }
+    case 'godmode': {
+      const { type, ...event } = msg
+      // Show the new numbers now; the next tick sends the full ward state.
+      const wards = state.wards.map((w) => {
+        const mine = event.changes.filter((c) => c.ward === w.name)
+        return mine.length ? { ...w, ...Object.fromEntries(mine.map((c) => [c.field, c.after])) } : w
+      })
+      flashId += 1
+      return { ...state, wards, news: { id: flashId, text: event.summary }, events: [...state.events, event], flashes: [...state.flashes, { id: flashId, wards: event.wards, at: Date.now() }] }
+    }
+    case 'flash-done':
+      return { ...state, flashes: state.flashes.filter((f) => f.id !== msg.id) }
     default:
       return state
   }
@@ -56,6 +106,19 @@ function reducer(state, msg) {
 // The whole live world, kept in sync with the backend over the WebSocket.
 export function useWorld() {
   const [state, dispatch] = useReducer(reducer, initial)
-  useEffect(() => connect(dispatch, (connected) => dispatch({ type: 'status', connected })), [])
-  return state
+
+  const refresh = useCallback(async (reset = false) => {
+    const [s, f] = await Promise.all([getState(), getFeed(100)])
+    dispatch({ type: 'state', ...s, reset })
+    dispatch({ type: 'feed', posts: f.posts })
+    // Personas (gender, age, sector...) only come from the per-citizen route.
+    await Promise.all(s.citizens.map((c) => getCitizen(c.id).then((citizen) => dispatch({ type: 'details', citizen, tick: s.tick })).catch(() => {})))
+  }, [])
+
+  useEffect(() => connect(dispatch, (connected) => {
+    dispatch({ type: 'status', connected })
+    if (connected) refresh().catch(() => {})
+  }), [refresh])
+
+  return { state, dispatch, refresh }
 }

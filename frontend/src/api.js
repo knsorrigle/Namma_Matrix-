@@ -1,19 +1,27 @@
-// Thin wrappers over the backend API. Shapes follow docs/contracts.md.
+// Thin wrappers over the backend in backend/app/main.py. Vite proxies /api and /ws to it.
 
-async function post(path, body) {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+async function call(method, path, body) {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   })
-  if (!res.ok) throw new Error(`${path} failed: ${res.status} ${await res.text()}`)
+  if (!res.ok) {
+    let detail = await res.text()
+    try { detail = JSON.parse(detail).detail ?? detail } catch { /* plain text */ }
+    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+  }
   return res.json()
 }
 
-export const control = (action, speed = 1) => post('/api/control', { action, speed })
-export const parseGodMode = (text) => post('/api/godmode/parse', { text })
-export const applyGodMode = (parsed) => post('/api/godmode/apply', parsed)
-export const getCitizen = (id) => fetch(`/api/citizens/${id}`).then((r) => r.json())
+export const getState = () => call('GET', '/state')
+export const getFeed = (limit = 100) => call('GET', `/feed?limit=${limit}`)
+export const getCitizen = (id) => call('GET', `/citizens/${id}`)
+export const tick = () => call('POST', '/tick')
+export const previewGodMode = (command) => call('POST', '/godmode', { command })
+export const applyGodMode = (previewId) => call('POST', '/godmode/apply', { preview_id: previewId })
+export const saveSnapshot = (name) => call('POST', '/snapshot/save', { name })
+export const loadSnapshot = (name) => call('POST', '/snapshot/load', { name })
 
 // Opens the live stream and reconnects if the backend restarts.
 export function connect(onMessage, onStatus) {

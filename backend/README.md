@@ -19,8 +19,8 @@ data/
 scripts/demo.py   seed -> God Mode -> 3 ticks -> print moods and thoughts
 ```
 
-The older `namma/` package (batched citizens, opinions, voice pack) is still here because the
-current React dashboard talks to it. See "Frontend" below.
+The older `namma/` package (batched citizens, opinions, voice pack) is still here for
+reference; the dashboard no longer uses it.
 
 ## Setup
 
@@ -32,7 +32,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # then put your key in GROQ_API_KEY
 python scripts/demo.py      # or: python scripts/demo.py "Rent control comes to Jayanagar"
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
 ### Choosing the model
@@ -98,7 +98,7 @@ Editable fields: `population, rent_index, it_jobs, other_jobs, price_index, traf
 ### curl examples
 
 ```bash
-B=http://localhost:8000
+B=http://localhost:8001
 curl $B/state
 curl -X POST $B/godmode -H 'Content-Type: application/json' \
   -d '{"command": "Three MNCs open in Whitefield but govt taxes them heavily"}'
@@ -112,7 +112,7 @@ curl -X POST $B/snapshot/save -H 'Content-Type: application/json' -d '{"name": "
 curl -X POST $B/snapshot/load -H 'Content-Type: application/json' -d '{"name": "demo"}'
 ```
 
-WebSocket from a browser console: `new WebSocket('ws://localhost:8000/ws').onmessage = e => console.log(JSON.parse(e.data))`.
+WebSocket from a browser console: `new WebSocket('ws://localhost:8001/ws').onmessage = e => console.log(JSON.parse(e.data))`.
 
 CORS allows any `http://localhost:*` and `http://127.0.0.1:*` origin.
 
@@ -127,6 +127,5 @@ Groq/Ollama client, including a 429 retry). The other test files cover the legac
 
 ## Frontend
 
-The React dashboard in `frontend/` still calls the legacy API (`/api/control`,
-`/api/godmode/parse`, ...) on `uvicorn namma.server:app`. It has not been switched to this
-backend yet; that needs `api.js`, `useWorld.js` and the Vite proxy pointed at the routes above.
+The React dashboard in `frontend/` uses the routes above. It expects this backend on port
+8001 (`uvicorn app.main:app --port 8001`); set `BACKEND_URL` when starting Vite to change that.
