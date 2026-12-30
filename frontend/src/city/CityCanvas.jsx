@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { moodColor, moodWord, VIEWS } from '../format.js'
+import { biggestShift, moodColor, moodWord, sentence, strongestView, TOPICS, VIEWS } from '../format.js'
 import { generateCity, H, TILE as T, W } from './mapgen.js'
 import { newCanvas, paintBorders, paintCity, paintOverlay } from './paint.js'
 import { hashString, mulberry32, pick } from './rng.js'
@@ -10,6 +10,7 @@ const HH = H * T
 const BUBBLE_MS = 15000
 const EMOTE_MS = 12000
 const MAX_BUBBLES = 5
+const CANDIDATES = 9 // more than fit, because neighbours' bubbles hide each other
 const DAY_MS = 100000 // one cosmetic day/night cycle; simulation days are the ticks
 const CAR_COLORS = ['#e8e8ec', '#c23b3b', '#3b6fc2', '#2c2f38', '#d8d2c4', '#8a94a5']
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -333,25 +334,31 @@ const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selected
         el.style.transform = `translate(${Math.round(x - lw)}px, ${Math.round(ly - el.offsetHeight)}px)`
         labels.push([x - lw, ly - el.offsetHeight, x + lw, ly])
       }
-      const taken = [...labels]
+      // Each bubble takes the first spot that is free: above or below its owner, centred or
+      // leaning to a side. Covering a ward label is allowed when nothing else is.
+      const taken = []
+      const hits = (list, a, t, w, h) => list.some((b) => a < b[2] + 4 && a + w > b[0] - 4 && t < b[3] + 4 && t + h > b[1] - 4)
       for (const [id, el] of Object.entries(bubbleEls.current)) {
         const p = people.current.get(id)
         if (!el || !p) continue
-        const [x, y] = toScreen(p.x, p.y - (SH + 12) * k)
+        const [x, head] = toScreen(p.x, p.y - (SH + 12) * k)
+        const [, feet] = toScreen(p.x, p.y + 8 * k)
         const w = el.offsetWidth, h = el.offsetHeight
-        const top = y - h
-        // Centred if there is room, else leaning to one side, else hidden until there is.
-        let left = null
-        if (x >= 0 && x <= vw && top >= 0 && y <= vh) {
-          for (const lean of [0.5, 0.15, 0.85]) {
-            const a = clamp(x - w * lean, 8, Math.max(8, vw - w - 8))
-            if (!taken.some((b) => a < b[2] + 4 && a + w > b[0] - 4 && top < b[3] + 4 && top + h > b[1] - 4)) { left = a; break }
+        let spot = null
+        if (taken.length < MAX_BUBBLES && x >= 0 && x <= vw && feet >= 0 && head <= vh) {
+          const spots = []
+          for (const below of [false, true]) for (const lean of [0.5, 0.12, 0.88]) {
+            const top = below ? feet : head - h
+            if (top >= 4 && top + h <= vh - 4) spots.push([clamp(x - w * lean, 8, Math.max(8, vw - w - 8)), top, below])
           }
+          const free = spots.filter(([a, t]) => !hits(taken, a, t, w, h))
+          spot = free.find(([a, t]) => !hits(labels, a, t, w, h)) ?? free[0]
         }
-        const show = left !== null
-        if (show) taken.push([left, top, left + w, top + h + 12 + SH * k * c.z])
-        else left = 0
-        el.style.visibility = show ? 'visible' : 'hidden'
+        el.style.visibility = spot ? 'visible' : 'hidden'
+        if (!spot) continue
+        const [left, top, below] = spot
+        taken.push([left, top, left + w, top + h])
+        el.classList.toggle('below', below)
         el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
         el.style.setProperty('--tail', `${clamp(x - left, 14, w - 14)}px`)
       }
@@ -430,12 +437,21 @@ const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selected
   const recent = Object.entries(world.speech)
     .filter(([id, s]) => id !== selectedId && now >= s.at && now - s.at < BUBBLE_MS)
     .sort((a, b) => Number(b[1].post) - Number(a[1].post) || b[1].at - a[1].at)
-    .slice(0, MAX_BUBBLES)
+    .slice(0, CANDIDATES)
     .map(([id, s]) => ({ id, ...s }))
   const chosen = world.citizens[selectedId]
   if (chosen) {
     const s = world.speech[selectedId]
-    recent.unshift({ id: selectedId, text: s?.text ?? chosen.thought, post: s?.post })
+    recent.unshift({ id: selectedId, text: s?.text ?? chosen.thought, post: s?.post, shifts: s?.shifts })
+  }
+  // Between days, people take turns saying the opinion they hold most strongly.
+  if (recent.length < 2) {
+    const all = Object.values(world.citizens).filter((c) => c.opinions && c.id !== selectedId)
+    const turn = Math.floor(now / 7000)
+    for (const step of all.length ? [0, 7, 13] : []) {
+      const c = all[(turn * 3 + step) % all.length]
+      if (!recent.some((r) => r.id === c.id)) recent.push({ id: c.id, text: sentence(strongestView(c.opinions)[1].why) })
+    }
   }
   const v = VIEWS[view]
   const hovered = world.citizens[hover]
@@ -451,12 +467,13 @@ const CityCanvas = forwardRef(function CityCanvas({ world, view, light, selected
           </div>
         ))}
         {hovered && <div className="hover-tag" ref={hoverEl}>{hovered.name} · {moodWord(hovered.mood)}</div>}
-        {recent.map((b) => (
+        {recent.map((b) => { const shift = biggestShift(b.shifts); return (
           <div key={b.id} className={`bubble ${b.post ? 'post' : 'thought'}`} ref={(el) => { if (el) bubbleEls.current[b.id] = el; else delete bubbleEls.current[b.id] }}>
             <strong>{world.citizens[b.id]?.name}</strong>
             <span>{b.text}</span>
+            {shift && <em>{shift[1].by > 0 ? 'Warmer on' : 'Cooler on'} {TOPICS[shift[0]].label.replace(/^[A-Z](?!amma)/, (c) => c.toLowerCase())}</em>}
           </div>
-        ))}
+        ) })}
       </div>
     </div>
   )

@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable
 from .agents import run_agents
 from .godmode import GodMode
 from .llm import LLMClient
+from .opinions import spread
 from .world import DATA_DIR, World
 
 log = logging.getLogger("namma.sim")
@@ -33,7 +34,9 @@ class Simulation:
             w.tick_count += 1
             w.apply_rules()
             changes = w.noticeable_changes()  # God Mode edits + drift since citizens last noticed
-            results = await run_agents(self.llm, w, changes)
+            results = await run_agents(self.llm, w, changes, lambda r: self.broadcast(
+                {"type": "thought", "tick": w.tick_count, "citizen": r, "opinions": w.citizens[r["id"]].views()}))
+            spread(w, results)
             w.update_moods()
             w.mark_seen(changes)
             usage = self.llm.usage.since(before)
@@ -43,6 +46,9 @@ class Simulation:
                 "changes": changes,
                 "thinkers": len(results),
                 "citizens": results,
+                "opinions": {c.id: c.views() for c in w.citizens.values()},
+                "unanswered": sum(r["failed"] for r in results),
+                "llm_error": self.llm.last_error if any(r["failed"] for r in results) else None,
                 "wards": [w.ward_view(x) for x in w.wards.values()],
                 "usage": usage,
                 "total_usage": self.llm.usage.snapshot(),
@@ -50,12 +56,16 @@ class Simulation:
             log.info("tick %d: %d/%d citizens thought, %d in + %d out tokens, est $%.5f (total $%.5f)",
                      w.tick_count, len(results), len(w.citizens), usage["prompt_tokens"],
                      usage["completion_tokens"], usage["cost_usd"], self.llm.usage.cost_usd)
+        await self.broadcast({"type": "tick", **result})
+        return result
+
+    async def broadcast(self, message: dict[str, Any]) -> None:
         for listener in list(self.listeners):
             try:
-                await listener({"type": "tick", **result})
+                await listener(message)
             except Exception:  # a dead websocket must not break the sim
-                self.listeners.remove(listener)
-        return result
+                if listener in self.listeners:
+                    self.listeners.remove(listener)
 
     async def run(self, ticks: int) -> list[dict[str, Any]]:
         return [await self.tick() for _ in range(ticks)]

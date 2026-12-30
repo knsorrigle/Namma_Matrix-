@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { tick } from './api.js'
+import { plain, tick } from './api.js'
 import CityCanvas from './city/CityCanvas.jsx'
 import FeedPanel from './components/FeedPanel.jsx'
 import GodModePanel from './components/GodModePanel.jsx'
+import OpinionsPanel from './components/OpinionsPanel.jsx'
 import PeoplePanel from './components/PeoplePanel.jsx'
 import WardsPanel from './components/WardsPanel.jsx'
 import { VIEWS, viewGradient } from './format.js'
 import { useWorld } from './useWorld.js'
 
-const TABS = ['God Mode', 'Wards', 'People', 'Feed']
+const TABS = ['God Mode', 'Opinions', 'People', 'Wards', 'Feed']
 const PAUSE = { '1': 4000, '2': 1500, '4': 300 } // gap between days, on top of thinking time
 const LIGHTS = { auto: 'Auto light', day: 'Day', night: 'Night' }
 
@@ -69,8 +70,11 @@ export default function App() {
   const news = world.news
   let status = `${world.llm?.provider === 'mock' ? 'Offline rules, no AI model' : world.llm?.agent_model ?? ''}`
   if (busy) status = 'Citizens are thinking…'
-  else if (last?.usage?.failures) status = `${last.usage.failures} model calls failed on day ${last.tick}`
-  else if (last) status = last.thinkers ? `${last.thinkers} citizens reacted${last.seconds >= 0.1 ? ` in ${last.seconds.toFixed(1)}s` : ''}` : 'Quiet day, nobody reacted'
+  else if (last?.unanswered) status = `${last.unanswered} of ${last.thinkers} citizens got no answer`
+  else if (last) status = last.thinkers ? `${last.thinkers} citizens reacted${last.seconds >= 0.1 ? ` in ${last.seconds.toFixed(1)}s` : ''}` : 'Quiet day, nobody spoke'
+
+  const answered = busy ? Object.values(world.speech).filter((s) => s.tick === world.tick + 1).length : 0
+  const problem = error || (!busy && last?.error ? `${last.unanswered} of ${last.thinkers} citizens could not think on day ${last.tick}. ${plain(last.error)}` : '')
 
   return (
     <div className="app">
@@ -88,8 +92,8 @@ export default function App() {
         {world.usage?.cost_usd > 0 && <div className="cost">${world.usage.cost_usd.toFixed(4)} spent</div>}
       </header>
 
-      {(!world.connected || error) && (
-        <div className="alert" role="alert">{world.connected ? error : 'Lost the backend. Reconnecting…'}</div>
+      {(!world.connected || problem) && (
+        <div className="alert" role="alert">{world.connected ? problem : 'Lost the backend. Reconnecting…'}</div>
       )}
 
       <main>
@@ -99,6 +103,9 @@ export default function App() {
             onCitizen={openCitizen} onWard={openWard} onUserPan={() => setFollow(false)} onFlashDone={flash}
           />
           {news && <div className="news" key={news.id}><b>Breaking</b> {news.text}</div>}
+          {busy && (
+            <div className="thinking"><i /><i /><i /> Day {world.tick + 1}: {answered ? `${answered} citizens have reacted, waiting for the rest` : 'citizens are thinking'}</div>
+          )}
           <div className="dock">
             <div className="seg" role="group" aria-label="Map view">
               {Object.entries(VIEWS).map(([k, v]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{v.label}</button>)}
@@ -121,7 +128,8 @@ export default function App() {
           </nav>
           <div className="panel">
             {/* Kept mounted so a half-typed command or an open preview survives switching tabs. */}
-            <div hidden={tab !== 'God Mode'}><GodModePanel world={world} /></div>
+            <div hidden={tab !== 'God Mode'}><GodModePanel world={world} onApplied={step} busyDay={busy} /></div>
+            {tab === 'Opinions' && <OpinionsPanel world={world} onCitizen={(id) => { openCitizen(id); city.current.flyToCitizen(id) }} />}
             {tab === 'Wards' && <WardsPanel world={world} selected={ward} onLocate={(n) => { setFollow(false); setWard(n); city.current.flyToWard(n) }} onLoaded={() => refresh(true)} busy={busy || playing} />}
             {tab === 'People' && (
               <PeoplePanel

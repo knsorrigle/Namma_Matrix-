@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react'
 import { getCitizen } from '../api.js'
-import { ACTION, moodColor, moodWord, signed } from '../format.js'
+import { ACTION, moodColor, moodWord, sentence, signed, stanceWord, TOPICS } from '../format.js'
 import Sprite from './Sprite.jsx'
 
-const TOPIC = { my_area: 'My area', cost_of_living: 'Cost of living' }
+function Opinions({ opinions, shifts }) {
+  return Object.entries(TOPICS).filter(([k]) => opinions?.[k]).map(([k, t]) => {
+    const { stance, why } = opinions[k]
+    const moved = shifts?.[k]
+    return (
+      <div className="opinion" key={k}>
+        <div className="split"><b>{t.label}</b><span>{stanceWord(stance)}</span></div>
+        <div className="meter" aria-hidden="true"><i style={{ left: `${(stance + 1) * 50}%` }} /></div>
+        <p>{sentence(why)}</p>
+        {moved ? <p className="moved">Today: {moved.by > 0 ? 'agrees more' : 'agrees less'} ({signed(moved.by)}). {moved.why !== why && sentence(moved.why)}</p> : null}
+      </div>
+    )
+  })
+}
 
 function Person({ world, id, follow, onSelect, onFollow }) {
   const c = world.citizens[id]
@@ -35,18 +48,17 @@ function Person({ world, id, follow, onSelect, onFollow }) {
       <div className="meter" aria-hidden="true"><i style={{ left: `${(c.mood + 1) * 50}%` }} /></div>
       <blockquote>{c.thought}</blockquote>
       <p className="muted">{ACTION[c.last_action] ?? c.last_action}</p>
+      <h3>Opinions</h3>
+      <Opinions opinions={c.opinions} shifts={world.lastTick?.shifts[id]} />
       {error && <p className="note bad">{error}</p>}
       {d && (
         <>
+          <h3>Life</h3>
           <dl className="facts">
             <div><dt>Home</dt><dd>{d.family}</dd></div>
             <div><dt>Speaks</dt><dd>{d.language}</dd></div>
             <div><dt>Income</dt><dd>{d.income_band}</dd></div>
             <div><dt>Cares about</dt><dd>{d.traits.join(', ')}</dd></div>
-          </dl>
-          <h3>Opinions</h3>
-          <dl className="facts">
-            {Object.entries(d.opinions).map(([k, v]) => <div key={k}><dt>{TOPIC[k] ?? k.replaceAll('_', ' ')}</dt><dd>{v}</dd></div>)}
           </dl>
           <h3>Remembers</h3>
           <ol className="memories">{d.memories.slice().reverse().map((m, i) => <li key={d.memories.length - i}>{m.replace(/^Tick (\d+):/, 'Day $1:')}</li>)}</ol>

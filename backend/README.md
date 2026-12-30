@@ -10,6 +10,7 @@ app/
   sim.py       the tick loop: world rules -> citizens think -> moods, usage log
   world.py     Ward / Citizen models, deterministic rules, snapshots
   agents.py    citizen prompt, strict-JSON decision, applying actions
+  opinions.py  five stances per citizen: seeding, shifts, neighbours
   godmode.py   command -> validated changes -> preview -> apply + news
   llm.py       one LLM interface: Groq, Ollama or offline mock
 data/
@@ -56,26 +57,32 @@ For Ollama: `ollama serve`, `ollama pull llama3.1:8b`, then `LLM_PROVIDER=ollama
    pull rent up (40% of the way to the new target each tick); rent pushes prices; affordability
    is `10000 / (rent_index * price_index)`; wards less affordable than the city average lose
    people to the most affordable ward (migration pressure); traffic follows jobs; pollution follows traffic.
-2. **Who thinks** (event-driven). A citizen calls the LLM only if a watched field in their
-   ward (rent, jobs, prices, traffic, pollution) moved at least 1.5% since citizens last noticed
-   it, or if a God Mode news item reached them. A quiet tick costs nothing.
-3. **Think**. Prompt = persona + last 8 memories + ward numbers + what changed + news. The
-   reply must be strict JSON: `{"thought", "mood_delta", "action", "target_ward", "post"}`,
-   validated with pydantic (bad replies are retried once, then the citizen stays put).
-   Calls run concurrently with `asyncio.gather`, capped by `LLM_CONCURRENCY` (default 2 on Groq, whose free tier rate-limits hard, 4 otherwise); HTTP 429/5xx are
-   retried with exponential backoff (honours `retry-after`).
-4. **Act**. `move_ward` moves the citizen and 500 residents' worth of population;
+2. **Who thinks** (event-driven). A citizen thinks if a watched field in their ward (rent, jobs,
+   prices, traffic, pollution) moved at least 1.5% since citizens last noticed it, or if a God
+   Mode news item reached them. On quieter days the `IDLE_THINKERS` (default 3) who have been
+   silent longest share what is on their mind. Set it to 0 and quiet ticks cost nothing.
+3. **Think**. One call covers up to `BATCH_SIZE` residents (7 on Groq, 4 otherwise), because
+   Groq's limits count requests. Each resident's part = persona, five opinions, last 4 memories
+   and news; the reply is strict JSON per resident: `{"id", "thought", "mood_delta", "action",
+   "target_ward", "post", "opinions"}`, validated with pydantic. Anyone missing or garbled is
+   asked for once more, then left unchanged and counted in `unanswered`. HTTP 429/5xx are retried
+   with backoff, but a `retry-after` over 60 s (a daily limit) fails at once so the UI can say so.
+4. **Opinions** (`app/opinions.py`). Everyone starts with a stance (-1 to 1), a confidence and a
+   reason on five statements, worked out from their persona without a model. The model proposes
+   shifts; confidence and stubbornness damp them. Posts by people who changed their mind pull
+   neighbours with similar views a little closer.
+5. **Act**. `move_ward` moves the citizen and 500 residents' worth of population;
    `change_job` shifts a job slot; `complain`, `celebrate` and `post` go to the feed. Memories
    keep the last 15 entries.
-5. **Moods and cost**. Ward mood = 70% residents' mood + 30% living conditions. Each tick logs
+6. **Moods and cost**. Ward mood = 70% residents' mood + 30% living conditions. Each tick logs
    tokens in/out and estimated USD.
 
 Prompts tell citizens and the God Mode parser never to stereotype by caste, religion or
 community and to keep content respectful.
 
 **Rough cost on Groq** (Dec 2026 prices: gpt-oss-20b $0.17 / $0.36 per million tokens in/out):
-one citizen call is about 550 prompt tokens plus 100 to 200 output tokens, so a tick where all
-20 citizens think is about $0.003, and a quiet tick is free. Check the `tick N: ... est $` log lines for real numbers.
+a call for 7 residents is roughly 1,900 prompt tokens plus 900 output (estimated, not measured), so
+a day when all 20 think is 3 calls and about $0.002; a quiet day is 1 call. Check the `tick N: ... est $` log lines for real numbers.
 
 ## API
 
@@ -90,7 +97,7 @@ one citizen call is about 550 prompt tokens plus 100 to 200 output tokens, so a 
 | POST | `/godmode/apply` | `{"preview_id": "..."}` | apply it and tell affected citizens |
 | POST | `/snapshot/save` | `{"name": "demo"}` | save to `data/snapshots/demo.json` |
 | POST | `/snapshot/load` | `{"name": "demo"}` | load it back |
-| WS | `/ws` | | sends `{"type":"state"}` on connect, then `{"type":"tick"}` and `{"type":"godmode"}` events |
+| WS | `/ws` | | sends `{"type":"state"}` on connect, then `{"type":"thought"}` per citizen as answers arrive, `{"type":"tick"}` and `{"type":"godmode"}` events |
 
 God Mode rejects unknown wards, unknown fields, and `multiply` outside 0.3 to 3 (HTTP 422).
 Editable fields: `population, rent_index, it_jobs, other_jobs, price_index, traffic, pollution`.

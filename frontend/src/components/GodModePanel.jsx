@@ -27,7 +27,7 @@ export function Changes({ changes }) {
   )
 }
 
-export default function GodModePanel({ world }) {
+export default function GodModePanel({ world, onApplied, busyDay }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -48,7 +48,8 @@ export default function GodModePanel({ world }) {
     }
     setPreview(null)
     setText('')
-    setNote({ text: 'Done. Run the next day to see how people take it.' })
+    onApplied() // nobody reacts until a day passes, so let it pass
+    setNote({ text: 'Done. The next day is running, so people can react.' })
   })
 
   return (
@@ -73,7 +74,7 @@ export default function GodModePanel({ world }) {
           <h3>{preview.summary}</h3>
           <Changes changes={preview.changes} />
           <div className="row">
-            <button className="primary" disabled={busy} onClick={apply}>Make it happen</button>
+            <button className="primary" disabled={busy || busyDay} onClick={apply}>{busyDay ? 'Waiting for the day to end…' : 'Make it happen'}</button>
             <button disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
           </div>
         </section>

@@ -1,11 +1,11 @@
 // Thin wrappers over the backend in backend/app/main.py. Vite proxies /api and /ws to it.
 
 // The backend passes model errors through as raw text. Say what went wrong and what to do.
-function plain(detail) {
+export function plain(detail) {
   if (/the parser found nothing/.test(detail)) return 'That did not change anything in the city. Try naming a ward and what happens there.'
-  if (!/LLM call to|parser LLM failed/.test(detail)) return detail
+  if (!/LLM call|parser LLM failed/.test(detail)) return detail
   if (/failed: 40[13]\b/.test(detail)) return 'The AI service rejected the API key. Check GROQ_API_KEY in backend/.env, then restart the backend.'
-  if (/HTTP 429/.test(detail)) return 'The AI service is busy or your free limit is used up. Wait a minute and try again.'
+  if (/HTTP 429/.test(detail)) return 'The AI service is busy or your free limit is used up. Wait a minute and try again; the free limit also resets daily.'
   if (/failed: 404\b/.test(detail)) return 'The AI model was not found. Check the model name in backend/.env.'
   if (/connect|timed? ?out|failed: *$/i.test(detail)) return 'Could not reach the AI model. Check your internet, or that Ollama is running.'
   return 'The AI model could not answer. Try again; the backend terminal has the details.'

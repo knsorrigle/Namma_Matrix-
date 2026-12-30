@@ -13,6 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .opinions import TOPICS, Opinion, seed_opinions, strongest
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 # Fields God Mode may change. avg_mood is derived from citizens, so it is not editable.
@@ -59,11 +61,12 @@ class Citizen(BaseModel):
     family: str
     traits: list[str]
     memories: list[str] = Field(default_factory=list)
-    opinions: dict[str, str] = Field(default_factory=dict)
+    opinions: dict[str, Opinion] = Field(default_factory=dict)
     mood: float = 0.0
     current_thought: str = ""
     last_action: str = "stay"
     pending_news: list[str] = Field(default_factory=list)
+    last_thought_tick: int = -1  # so quiet days take turns
 
     def remember(self, text: str) -> None:
         self.memories.append(text)
@@ -75,7 +78,11 @@ class Citizen(BaseModel):
 
     def summary(self) -> dict[str, Any]:
         return {"id": self.id, "name": self.name, "ward": self.ward, "job": self.job,
-                "mood": round(self.mood, 3), "thought": self.current_thought, "last_action": self.last_action}
+                "mood": round(self.mood, 3), "thought": self.current_thought, "last_action": self.last_action,
+                "opinions": self.views()}
+
+    def views(self) -> dict[str, dict[str, Any]]:
+        return {k: {"stance": o.stance, "why": o.why} for k, o in self.opinions.items()}
 
 
 def clamp(x: float, lo: float, hi: float) -> float:
@@ -117,9 +124,9 @@ class World:
             c = Citizen(id=f"c{i:02d}", **p)
             w = wards[c.ward]
             c.mood = round(clamp(w.avg_mood + rng.uniform(-0.2, 0.2), -1, 1), 3)
-            c.opinions = {"my_area": f"{c.ward} is home for now.",
-                          "cost_of_living": "Manageable." if c.income_band != "low" else "Always tight."}
-            c.current_thought = f"Settling into the week in {c.ward}."
+            c.opinions = seed_opinions(c, w.rent_index, seed)
+            why = c.opinions[strongest(c.opinions)].why
+            c.current_thought = why[0].upper() + why[1:] + "."
             c.remember(f"I live in {c.ward} and work as a {c.job}.")
             citizens[c.id] = c
         world = cls(wards, citizens, seed)
@@ -134,7 +141,14 @@ class World:
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "World":
         wards = {w["name"]: Ward(**w) for w in d["wards"]}
-        citizens = {c["id"]: Citizen(**c) for c in d["citizens"]}
+        citizens = {}
+        for raw in d["citizens"]:
+            # Snapshots from before opinions had stances hold plain strings: start those afresh.
+            fresh = set(raw.get("opinions", {})) != set(TOPICS)
+            c = Citizen(**{**raw, "opinions": {}} if fresh else raw)
+            if fresh:
+                c.opinions = seed_opinions(c, wards[c.ward].rent_index)
+            citizens[c.id] = c
         world = cls(wards, citizens)
         world.tick_count = d.get("tick", 0)
         world.feed.extend(d.get("feed", []))

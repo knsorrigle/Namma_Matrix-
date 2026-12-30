@@ -32,6 +32,21 @@ const pushHistory = (history, tickNo, wards) => {
   return out
 }
 
+// Fold what citizens just thought, did and posted into the world.
+function hear(state, updates, tick) {
+  const citizens = { ...state.citizens }
+  const speech = { ...state.speech }
+  const posts = []
+  const now = Date.now()
+  updates.forEach((u, i) => {
+    if (u.failed) return // the model never answered, so they have nothing new to say
+    if (citizens[u.id]) citizens[u.id] = { ...citizens[u.id], ward: u.ward, mood: u.mood, thought: u.thought, last_action: u.action }
+    speech[u.id] = { text: u.post || u.thought, post: Boolean(u.post), action: u.action, shifts: u.shifts ?? {}, tick, at: now + i * 350 }
+    if (u.post) posts.push({ tick, citizen_id: u.id, name: u.name, ward: u.ward, text: u.post })
+  })
+  return { citizens, speech, feed: [...posts.reverse(), ...state.feed].slice(0, 200) }
+}
+
 function reducer(state, msg) {
   switch (msg.type) {
     case 'status':
@@ -59,30 +74,29 @@ function reducer(state, msg) {
     case 'details': {
       const c = state.citizens[msg.citizen.id]
       if (!c) return state
-      const { mood, current_thought, last_action, ward, ...persona } = msg.citizen
+      const { mood, current_thought, last_action, ward, opinions, ...persona } = msg.citizen
       return { ...state, citizens: { ...state.citizens, [c.id]: { ...c, ...persona, detailTick: msg.tick } } }
+    }
+    case 'thought': {
+      // One citizen's answer, sent as soon as it is in. The day itself ends with 'tick'.
+      const heard = hear(state, [msg.citizen], msg.tick)
+      const c = heard.citizens[msg.citizen.id]
+      if (c) heard.citizens[c.id] = { ...c, opinions: msg.opinions }
+      return { ...state, ...heard }
     }
     case 'tick': {
       if (msg.tick <= state.tick && state.lastTick?.tick === msg.tick) return state // already seen (socket + HTTP)
-      const citizens = { ...state.citizens }
-      const speech = { ...state.speech }
-      const now = Date.now()
-      const posts = []
-      msg.citizens.forEach((u, i) => {
-        const c = citizens[u.id]
-        if (c) citizens[u.id] = { ...c, ward: u.ward, mood: u.mood, thought: u.thought, last_action: u.action }
-        speech[u.id] = { text: u.post || u.thought, post: Boolean(u.post), action: u.action, tick: msg.tick, at: now + i * 350 }
-        if (u.post) posts.push({ tick: msg.tick, citizen_id: u.id, name: u.name, ward: u.ward, text: u.post })
-      })
+      const heard = hear(state, msg.citizens.filter((u) => state.speech[u.id]?.tick !== msg.tick), msg.tick)
+      for (const [id, opinions] of Object.entries(msg.opinions ?? {})) {
+        if (heard.citizens[id]) heard.citizens[id] = { ...heard.citizens[id], opinions }
+      }
       return {
         ...state,
+        ...heard,
         tick: msg.tick,
         wards: msg.wards,
-        citizens,
-        speech,
-        feed: [...posts.reverse(), ...state.feed].slice(0, 200),
         usage: msg.total_usage ?? state.usage,
-        lastTick: { tick: msg.tick, seconds: msg.seconds, thinkers: msg.thinkers, changes: msg.changes, usage: msg.usage },
+        lastTick: { tick: msg.tick, seconds: msg.seconds, thinkers: msg.thinkers, unanswered: msg.unanswered ?? 0, error: msg.llm_error, shifts: Object.fromEntries(msg.citizens.map((u) => [u.id, u.shifts ?? {}])) },
         history: pushHistory(state.history, msg.tick, msg.wards),
       }
     }

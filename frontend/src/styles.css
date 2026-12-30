@@ -79,7 +79,14 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .bubble.thought { background: #e9ecfb; }
 .bubble.thought::after { bottom: -12px; width: 7px; height: 7px; border-top: 2px solid var(--ink); }
 
-.news { position: absolute; top: 12px; right: 12px; max-width: min(440px, calc(100% - 24px)); padding: 8px 12px; background: var(--paper); border: 2px solid var(--ink); pointer-events: none; animation: news 9s steps(12) forwards; }
+.bubble.below::after, .bubble.thought.below::after { bottom: auto; top: -8px; border-top: 2px solid var(--ink); border-bottom: 0; }
+.bubble em { display: inline-block; margin-top: 4px; padding: 0 6px; font-style: normal; background: var(--gold); }
+.thinking { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 16px; font-size: 21px; white-space: nowrap; background: var(--gold); border: 2px solid var(--ink); pointer-events: none; }
+.thinking i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; background: var(--ink); animation: hop 0.9s steps(2) infinite; }
+.thinking i:nth-child(2) { animation-delay: 0.15s; }
+.thinking i:nth-child(3) { animation-delay: 0.3s; margin-right: 10px; }
+@keyframes hop { 50% { transform: translateY(-6px); } }
+.news { position: absolute; top: 64px; right: 12px; max-width: min(400px, calc(100% - 24px)); padding: 8px 12px; background: var(--paper); border: 2px solid var(--ink); pointer-events: none; animation: news 9s steps(12) forwards; }
 .news b { font: 14px var(--head); padding: 1px 6px; margin-right: 6px; background: var(--red); color: #fff; }
 @keyframes news { 0% { transform: translateY(-120px); } 5%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .dock, .tools { position: absolute; bottom: 12px; display: flex; gap: 6px; }
@@ -144,6 +151,18 @@ blockquote { margin: 16px 0 6px; padding: 10px 12px; font-size: 21px; background
 .facts div { display: grid; grid-template-columns: 104px 1fr; gap: 8px; padding: 4px 0; }
 .facts { margin-top: 10px; }
 .memories li { padding: 6px 0; border-top: 2px dotted var(--edge); }
+.opinion { padding: 8px 0 10px; border-top: 2px dotted var(--edge); }
+.opinion .meter { margin: 6px 0; }
+.moved { color: var(--plum); }
+.minds li { padding: 6px 0; }
+.topic h3 { font: inherit; font-size: 20px; }
+.topic p { margin-top: 8px; }
+.split-bar { display: flex; height: 18px; margin: 10px 0 4px; border: 2px solid var(--ink); }
+.split-bar i { flex-basis: 0; }
+.split-bar i + i { border-left: 2px solid var(--ink); }
+.split-bar .no { background: rgb(214,64,52); }
+.split-bar .unsure { background: rgb(246,226,168); }
+.split-bar .yes { background: rgb(52,128,214); }
 .feed li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 2px dotted var(--edge); }
 .feed li:first-child { padding-top: 0; }
 
@@ -165,4 +184,4 @@ blockquote { margin: 16px 0 6px; padding: 10px 12px; font-size: 21px; background
   .dock button { padding: 4px 8px; }
   .bubble { max-width: 180px; }
 }
-@media (prefers-reduced-motion: reduce) { .news { animation-timing-function: step-end; } }
+@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } .news { animation-timing-function: step-end; } }

@@ -112,11 +112,7 @@ async def post_godmode_apply(body: ApplyIn):
             event = s.godmode.apply(s.world, body.preview_id)
         except KeyError:
             raise HTTPException(404, "unknown or already applied preview_id")
-    for listener in list(s.listeners):
-        try:
-            await listener({"type": "godmode", **event})
-        except Exception:
-            s.listeners.remove(listener)
+    await s.broadcast({"type": "godmode", **event})
     return event
 
 

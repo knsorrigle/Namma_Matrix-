@@ -56,3 +56,26 @@ export const ACTION = {
   celebrate: 'Celebrating',
   post: 'Posting',
 }
+
+// The five things every citizen has an opinion about (TOPICS in backend/app/opinions.py).
+export const TOPICS = {
+  big_companies: { label: 'Big companies', statement: 'Big tech companies coming in is good for people like me.' },
+  government: { label: 'Government', statement: 'The government is running the city well.' },
+  metro: { label: 'Namma Metro', statement: 'Namma Metro is worth it for people like me.' },
+  my_area: { label: 'My area', statement: 'My area is a good place to live.' },
+  future_here: { label: 'Future here', statement: 'I see my future in Bengaluru.' },
+}
+
+export function stanceWord(s) {
+  if (s >= 0.6) return 'Strongly agrees'
+  if (s >= 0.2) return 'Agrees'
+  if (s > -0.2) return 'Unsure'
+  if (s > -0.6) return 'Disagrees'
+  return 'Strongly disagrees'
+}
+
+// The opinion that moved most, or the one held most strongly, as [topic, details].
+export const biggestShift = (shifts) => Object.entries(shifts ?? {}).sort((a, b) => Math.abs(b[1].by) - Math.abs(a[1].by))[0]
+export const strongestView = (opinions) => Object.entries(opinions).sort((a, b) => Math.abs(b[1].stance) - Math.abs(a[1].stance))[0]
+
+export const sentence = (s) => (s ? `${s[0].toUpperCase()}${s.slice(1).replace(/[.\s]+$/, '')}.` : '')
