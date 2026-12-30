@@ -45,7 +45,7 @@ uvicorn app.main:app --reload --port 8001
 
 | `LLM_PROVIDER` | What runs | Default models (citizens / God Mode) |
 | --- | --- | --- |
-| `groq` | Groq API, needs `GROQ_API_KEY` | `openai/gpt-oss-20b` / `openai/gpt-oss-120b` |
+| `groq` | Groq API, needs `GROQ_API_KEY` | `openai/gpt-oss-120b` for both |
 | `ollama` | local Ollama at `OLLAMA_URL` (default `http://localhost:11434`) | `llama3.1:8b` / `llama3.1:8b` |
 | `mock` | no model: rule-based replies, for offline dev and tests | none |
 
@@ -85,9 +85,9 @@ For Ollama: `ollama serve`, `ollama pull llama3.1:8b`, then `LLM_PROVIDER=ollama
 Prompts tell citizens and the God Mode parser never to stereotype by caste, religion or
 community and to keep content respectful.
 
-**Rough cost on Groq** (Dec 2026 prices: gpt-oss-20b $0.17 / $0.36 per million tokens in/out):
-a call for 7 residents is roughly 1,900 prompt tokens plus 900 output (estimated, not measured), so
-a day when all 20 think is 3 calls and about $0.002; a quiet day is 1 call. Check the `tick N: ... est $` log lines for real numbers.
+**Rough cost on Groq** (Dec 2026 prices: gpt-oss-120b $0.33 / $0.71, gpt-oss-20b $0.17 / $0.36 per million tokens in/out):
+a call for 7 residents is roughly 2,400 prompt tokens plus 900 output (estimated, not measured), so
+a day when all 20 think is 3 calls and about $0.004 on 120b; a quiet day is 1 call. Check the `tick N: ... est $` log lines for real numbers.
 
 ## API
 
@@ -146,7 +146,8 @@ The React dashboard in `frontend/` uses the routes above. It expects this backen
 
 ## Trying the citizens' opinions
 
-`python scripts/check_opinions.py "Metro line opens in Whitefield"` runs one day in a throwaway city
-with your real model and prints what everyone said, whether each answer mentions what happened, and
-how many requests it used. The check looks for words, so it cannot judge whether an opinion is sensible.
-An answer that ignores the news is asked for again, with at most one extra call a day for the whole city.
+`python scripts/check_opinions.py` runs four days of different news in a throwaway city with your real
+model and prints what everyone said, marking repeated lines and answers that miss the news. Pass your own
+commands, one per day, with "-" for a day without news. The checks look for words, so they cannot judge
+whether an opinion is sensible.
+An answer that ignores the news is asked for again, with at most one extra call a day for the whole city. If the second answer is about another story or repeats an old line, that citizen says nothing that day.

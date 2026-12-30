@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from .world import Citizen, World
 
 FOLLOW_DAYS = 4
+ANGLES = ("their work or earnings", "home and family", "the street and getting around",
+          "someone they met today", "what they now do differently")
 MAX_NEWS = 3
 
 LABELS = {"rent_index": "rent", "it_jobs": "IT jobs", "other_jobs": "non-IT jobs", "price_index": "prices",
@@ -83,7 +85,7 @@ def fields_of(event: dict, ward: str) -> list[str]:
 _MONEY = re.compile(r"\b(pric(e|es|ey|y|ing)|fares?|expensive|costly|cheap(er|est)?|ticket)\b|₹|\brs\.? ?\d", re.I)
 _MONEY_NEWS = ("pric", "fare", "tax", "gst", "cost", "fee", "free", "subsid", "cheap", "expens", "inflation", "petrol", "fuel", "toll", "rent")
 # American phrases the model falls back on; nobody in the city talks like this.
-_NOT_LOCAL = re.compile(r"\b(gigs?|snag(ged)?|paychecks?|no win|win-win|bucks|gonna|wanna|y'all|the kid|game.changer|bigger raise)\b", re.I)
+_NOT_LOCAL = re.compile(r"\b(gigs?|gotta|my kid|snag(ged)?|paychecks?|no win|win-win|bucks|gonna|wanna|y'all|the kid|game.changer|bigger raise)\b", re.I)
 
 
 class Focus:
@@ -92,12 +94,14 @@ class Focus:
     def __init__(self, world: "World", c: "Citizen", changes: dict[str, float]):
         events = recent_events(world)
         mine = [e for e in events if c.ward in e["wards"]]
-        # News about their own ward first; otherwise what the rest of the city is talking about.
-        self.events = mine or ([] if changes else events[-1:])
+        # Only today's news, or else the latest. With every recent story in the prompt, answers became
+        # a pile of headlines: "Vegetable price jump, traffic zero, maybe the metro...".
+        fresh = [e for e in mine if world.tick_count - e["tick"] <= 1 or any(e["summary"] in n for n in c.pending_news)]
+        self.events = fresh or mine[-1:] or ([] if changes else events[-1:])
         self.elsewhere = bool(self.events) and not mine
-        fresh = [e for e in self.events if world.tick_count - e["tick"] <= 1] or \
-                (self.events if c.pending_news else [])
         self.fresh = bool(fresh)
+        # A different side of the same news each day, so nobody needs yesterday's line quoted to avoid it.
+        self.angle = ANGLES[(world.tick_count + int(c.id[1:])) % len(ANGLES)]
         # On the day itself show only what the news changed directly. Its knock-on effects on rent
         # and traffic come up on the following days; listed at once they drew answers about rent only.
         direct = {f for e in fresh for f in fields_of(e, c.ward)}
@@ -123,7 +127,7 @@ class Focus:
         topics = [t for e in self.events for f in fields_of(e, c.ward) for t in FIELD_TOPICS.get(f, ())]
         topics += [t for f in self.changes for t in FIELD_TOPICS.get(f, ()) if t != "government" or not self.lines]
         named = [t for stem, ts in WORD_TOPICS.items() if _has(text, [stem]) for t in ts]
-        self.topics = list(dict.fromkeys(named + topics))[:4]
+        self.topics = list(dict.fromkeys(named + topics))[:2]
 
     @property
     def quiet(self) -> bool:
@@ -140,7 +144,7 @@ class Focus:
             moved = ", ".join(f"{LABELS[f]} {'UP' if p > 0 else 'DOWN'} {abs(p):.1f}%" for f, p in self.changes.items())
             parts.append(f"Measured in {ward} since last time: {moved}{' (follows from that news)' if self.lines and not self.fresh else ''}.")
         if self.lines and not self.fresh:
-            parts.append("It is no longer fresh: say what living with it is like now.")
+            parts.append(f"It is no longer fresh: say what living with it is like now, looking at {self.angle}.")
         return " ".join(parts)
 
     def on_topic(self, thought: str, post: str | None = None) -> bool:
@@ -148,6 +152,11 @@ class Focus:
             return True
         return _has(thought.lower(), self.words) or bool(post and _has(post.lower(), self.words))
 
+    def about_something_else(self, thought: str) -> bool:
+        """Clearly on another city story, not just a loose mention: "lunch crowd is gone" may well be about
+        today's closures, "traffic is zero" is not."""
+        others = {w for f, ws in FIELD_WORDS.items() if f != "population" for w in ws} - self.words
+        return not self.on_topic(thought) and _has(thought.lower(), others)
 
     def invents(self, text: str) -> bool:
         """Talks about a price or fare although nothing in the news is about money."""
@@ -158,5 +167,15 @@ def not_local(text: str) -> bool:
     return bool(_NOT_LOCAL.search(text or ""))
 
 
+def clipped(text: str) -> bool:
+    """A string of headline fragments instead of a sentence."""
+    return (text or "").count(",") >= 3 and not re.search(r"[.?!]", text)
+
+
 def too_similar(a: str, b: str) -> bool:
-    return bool(a and b) and difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio() > 0.8
+    a, b = (a or "").lower(), (b or "").lower()
+    if not a or not b:
+        return False
+    first_a, first_b = re.findall(r"\w+", a)[:4], re.findall(r"\w+", b)[:4]
+    same_start = len(first_a) == 4 and first_a[:3] == first_b[:3]
+    return same_start or difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() > 0.75

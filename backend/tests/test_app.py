@@ -259,7 +259,7 @@ def test_off_scenario_answers_are_asked_again_once():
     assert "metro" in said["c01"]  # second answer was better
     assert said["c04"].startswith("Still")  # still off: we keep the first answer and do not loop
     first_round = -(-len(said) // 4)
-    assert len(llm.prompts) == first_round + 1 and "did not mention what happened" in llm.prompts[-1]
+    assert len(llm.prompts) == first_round + 1 and "did not mention the news" in llm.prompts[-1]
 
 
 def test_unrelated_opinions_do_not_move():
@@ -280,7 +280,7 @@ def test_every_resident_has_their_own_voice():
     names = {p["name"] for p in json.loads((DATA_DIR / "personas.json").read_text())["personas"]}
     assert set(load()) == names and all(len(v["samples"]) == 2 and v["day"] for v in load().values())
     assert len({v["style"] for v in load().values()}) == len(names)
-    assert voice_line("Somebody new", 1).startswith("Talks:")
+    assert voice_line("Somebody new").startswith("Talks:")
 
 
 @pytest.mark.parametrize("command,field,ward,thought,ok", [
@@ -310,10 +310,80 @@ def test_made_up_prices_and_american_phrases_get_a_second_try():
     _, llm, days = run_scenario("Metro line opens in Whitefield", say)
     said = days[0]["citizens"]
     assert all("still I am late" in c["thought"] for c in said)
-    assert "add no facts" in llm.prompts[-1] and not any(c["shifts"] for c in said)  # an invented reason moves nobody
+    assert "Add no facts" in llm.prompts[-1] and not any(c["shifts"] for c in said)  # an invented reason moves nobody
 
 
 def test_prices_are_fine_when_the_news_is_about_money():
     say = lambda x, n: {"thought": f"GST again, everything costly for {x['id']}"}
     _, llm, _ = run_scenario("GST rises on everything", say)
-    assert not any("add no facts" in p for p in llm.prompts)
+    assert not any("Add no facts" in p for p in llm.prompts)
+
+
+def test_a_new_story_replaces_yesterdays_and_old_lines_are_never_repeated():
+    """From a real run: prices, then traffic, then ten companies closing, and the third day repeated the second."""
+    stale = "Vegetable price jump, traffic zero, maybe the metro saves me from traffic, so I can get fresh veg quicker, it seems"
+    fresh = "Ten offices shut and my breakfast queue went with them, swamy."
+    world, answers = World.seed(20), {}
+    girish = next(c for c in world.citizens.values() if c.name == "Girish E.")
+    llm = Scripted(lambda x, n: {"thought": answers.get(x["id"], f"Resident {x['id']} on day {world.tick_count}: price, road, office.")})
+    sim = Simulation(llm, world)
+
+    def day(command, *said):
+        sim.godmode.apply(world, asyncio.run(sim.godmode.preview(world, command))["preview_id"])
+        queue = list(said)
+        llm.say = lambda x, n: {"thought": (queue.pop(0) if len(queue) > 1 else queue[0]) if x["id"] == girish.id
+                                else f"{x['id']} {n} {command}"}
+        llm.prompts.clear()
+        return {c["id"]: c["thought"] for c in asyncio.run(sim.tick())["citizens"]}
+
+    day("Price rise in Whitefield", "Tomato price is making me cry before the onion does.")
+    day("Metro makes Whitefield traffic vanish", stale)
+    said = day("Ten IT companies in Whitefield shut down", stale, fresh)
+    assert said[girish.id] == fresh
+    asked = " ".join(llm.prompts)
+    assert "Ten IT companies" in asked and "Price rise" not in asked and "traffic vanish" not in asked and stale not in asked
+
+    said = day("Five IT companies in Whitefield shut down", stale, stale)
+    assert girish.id not in said and girish.current_thought == fresh  # silent for a day, not stale
+
+
+@pytest.mark.parametrize("thought,level", [
+    ("Ten offices shut and my breakfast queue went with them.", 0),
+    ("Half my lunch crowd is gone, swamy, and the idlis are looking at me.", 1),  # loose, but may be shown
+    ("Traffic is zero, so vegetables come faster.", 3),
+    ("Offices shutting, customers gone, idli waste, I'm worried", 1)])
+def test_how_bad_an_answer_is(thought, level):
+    from app.agents import problem
+    w = World.seed(20)
+    news = "Ten IT companies in Whitefield closed"
+    w.events = [{"tick": 0, "command": news, "summary": news, "wards": ["Whitefield"], "changes": [{"ward": "Whitefield", "field": "it_jobs"}]}]
+    w.tick_count = 1
+    girish = next(c for c in w.citizens.values() if c.name == "Girish E.")
+    assert problem(w, girish, Decision(thought=thought), {})[0] == level
+
+
+def test_offline_parser_knows_closing_from_opening():
+    from app.llm import mock_godmode
+    def jobs(cmd):
+        return [c["value"] for c in mock_godmode({"command": cmd, "wards": ["Whitefield"]})["changes"] if c["field"] == "it_jobs"]
+    assert jobs("Ten IT companies in Whitefield shut down") == [0.7] and jobs("Two MNCs open in Whitefield") == [1.1]
+    _, _, days = run_scenario("Ten IT companies in Whitefield shut down", lambda x, n: {"thought": f"Office shut, {x['id']}"})
+    assert days[0]["changes"]["Whitefield"]["it_jobs"] < 0
+
+
+@pytest.mark.parametrize("name,said,shown", [
+    ("Rahul M.", "Less traffic, so I finish my orders sooner, no?", "Less traffic, so I finish my orders sooner."),
+    ("Divya S.", "The bus will be smoother, ayyo?", "The bus will be smoother."),
+    ("Anusha Q.", "I will stretch my budget till next month, only", "I will stretch my budget till next month."),
+    ("Raghavendra K.", "The road was quieter in 1985, no?", "The road was quieter in 1985, no?"),  # his own habit
+    ("Rahul M.", "Did they ask us? No.", "Did they ask us? No."),
+    ("Rahul M.", "This helps cars only.", "This helps cars only.")])
+def test_tags_stuck_on_for_flavour_are_dropped(name, said, shown):
+    from app.agents import tidy
+    assert tidy(said, name) == shown
+
+
+def test_one_small_slip_does_not_cost_another_call():
+    slip = lambda x, n: {"thought": "Metro is open, gotta try it." if x["id"] == "c01" else f"The metro is near {x['id']} now."}
+    _, llm, days = run_scenario("Metro line opens in Whitefield", slip)
+    assert len(llm.prompts) == 2 and len(days[0]["citizens"]) == 7  # 7 people in groups of 4, and no second try

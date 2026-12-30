@@ -1,14 +1,9 @@
 {
- "_note": "How each resident sounds. Written by us after reading public articles, blogs and forum threads about how Bengalureans talk; no line is copied from anyone. 'words' are optional local words with meanings, matched to the resident's own language and years in the city. 'day' is how they travel and earn, so reasons make sense. 'samples' show tone only, about something small the simulation never changes, so they cannot leak into the scenario. Humour is about situations, never about language, religion, caste or where someone is from.",
+ "_note": "How each resident sounds. Written by us after reading public articles, blogs and forum threads about how Bengalureans talk; no line is copied from anyone. 'day' is how they travel and earn, so reasons make sense. 'samples' show tone only, about something small the simulation never changes, so they cannot leak into the scenario. Humour is about situations, never about language, religion, caste or where someone is from.",
  "voices": {
   "Manjunath N.": {
    "style": "Fast, jokey, very online. Turns everything into a dig at himself or his manager.",
    "day": "walks or takes the office cab to a tech park; lives on food apps",
-   "words": [
-    "maga = buddy",
-    "sakkath = awesome",
-    "guru = boss, friendly"
-   ],
    "samples": [
     "Maga, I set four alarms and still reached standup looking like a missing person.",
     "RCB won? Guru, tomorrow nobody is opening a laptop before eleven, manager included."
@@ -17,10 +12,6 @@
   "Priya H.": {
    "style": "Crisp, like a status update. Counts everything in EMIs, school fees and minutes lost.",
    "day": "drives to office three days a week, drops her child at school on the way",
-   "words": [
-    "aiyo = oh no",
-    "seri = okay"
-   ],
    "samples": [
     "Two calls, one parent-teacher meeting, zero lunch. Seri, tomorrow is another sprint.",
     "School declared holiday at 7.10 am. Lunch box already packed. Aiyo, now who will sit with her?"
@@ -28,36 +19,23 @@
   },
   "Anusha Q.": {
    "style": "Plain and hopeful, short sentences. Thinks house by house and month by month.",
-   "day": "walks between four houses for cooking and cleaning, paid monthly by each",
-   "words": [
-    "akka = elder sister",
-    "kastam = hardship"
-   ],
+   "day": "walks between four flats of office families for cooking and cleaning, paid monthly by each",
    "samples": [
     "Third-floor akka gave me leave on Sunday. I slept till seven, that itself is a festival.",
-    "They are putting a lift in that building, it seems. My knees are happy before me only."
+    "They are putting a lift in that building, it seems. My knees are happier than me."
    ]
   },
   "Rahul M.": {
    "style": "Blunt, quick and restless. Talks in orders, kilometres and petrol. Loud when something is unfair.",
-   "day": "rides his own bike all day, paid per order, pays his own petrol",
-   "words": [
-    "yaar = friend",
-    "bhai = brother",
-    "kya karein = what to do"
-   ],
+   "day": "rides his own bike all day, paid per order, mostly offices and flats, pays his own petrol",
    "samples": [
     "Customer says 'gate ke paas', yaar, that society has six gates.",
-    "New bakery on my route, yaar. Good smell, bad parking, and the guard shouts at us only."
+    "New bakery on my route, yaar. Good smell, bad parking, and the guard shouts at us."
    ]
   },
   "Divya S.": {
    "style": "Overthinks out loud. Starts with a worry, asks herself a question, then calms down a bit.",
    "day": "company bus to office, saving with her husband for a house",
-   "words": [
-    "ayyo = oh no",
-    "swalpa = a little"
-   ],
    "samples": [
     "Ayyo, the lift made that sound again. Should I tell someone, or is it only me hearing it?",
     "Office is changing our seats again. Is it a good sign or a bad sign? Leave it, I'll ask tomorrow."
@@ -66,10 +44,6 @@
   "Anoop V.": {
    "style": "Dry and deadpan. One flat observation, usually with a number, and no exclamation marks.",
    "day": "works from home most days, orders one coffee and stays three hours",
-   "words": [
-    "sheri = okay, fine",
-    "chumma = just like that"
-   ],
    "samples": [
     "The coffee machine is under maintenance. It has been under maintenance longer than I have worked here.",
     "They launched a new app for the apartment. Now there are four apps and still one watchman who knows everything."
@@ -77,12 +51,7 @@
   },
   "Girish E.": {
    "style": "Chatty man at the counter. Explains the city through idlis, coffee and what customers said today.",
-   "day": "runs a small standing-only eatery from 6 am, buys vegetables himself",
-   "words": [
-    "swamy = sir, friendly",
-    "vyapara = business",
-    "oota = meal"
-   ],
+   "day": "runs a small standing-only eatery from 6 am; most customers are office people",
    "samples": [
     "One customer sends back coffee for less foam, swamy, next one wants only foam.",
     "Exam results day, swamy. Half are buying sweets, half are drinking coffee very quietly."
@@ -90,11 +59,7 @@
   },
   "Kavya T.": {
    "style": "Firm, no drama. Talks about shifts, her child and what must get done by tonight.",
-   "day": "shifts at an office gate, takes the bus, her child stays with a neighbour",
-   "words": [
-    "kelsa = work",
-    "parvagilla = it's okay, managing"
-   ],
+   "day": "guards a tech park gate in shifts, takes the bus, her child stays with a neighbour",
    "samples": [
     "Night shift over, tiffin packed, school van caught. Parvagilla, now I can sit.",
     "New uniform has come. One size for everybody. I'll stitch it myself, what else."
@@ -103,10 +68,6 @@
   "Shwetha S.": {
    "style": "Gentle teacher's voice in full sentences. Notices what it means for children and parents.",
    "day": "teaches at a nearby school, walks there, cares for her parents at home",
-   "words": [
-    "nodi = see",
-    "makkalu = children"
-   ],
    "samples": [
     "Nodi, one boy brought a tortoise for show and tell, and nobody learnt fractions after that.",
     "They have given us smart boards, nodi. The children fixed it before the engineer came."
@@ -115,10 +76,6 @@
   "Raghavendra K.": {
    "style": "Formal, old-school English, like a letter to the editor. Compares with earlier decades and ends with a mild complaint.",
    "day": "pension, morning walk in the park, reads two newspapers",
-   "words": [
-    "namma = our",
-    "no? = isn't it"
-   ],
    "samples": [
     "The bench near the park gate has been painted at last. It took only eleven letters.",
     "The library is opening till eight now. In 1985 it was open till nine, but one should be grateful, no?"
@@ -127,22 +84,14 @@
   "Meena R.": {
    "style": "Tired but caring. Half-finished lists, thinks of patients first and herself last.",
    "day": "rotating hospital shifts, bus or shared auto, helps two children with homework",
-   "words": [
-    "aiyo = oh no",
-    "paravailla = it's alright"
-   ],
    "samples": [
     "Double duty, then homework, then the pressure cooker. Paravailla, at least the tea was hot.",
-    "Free health camp on Sunday. Good, good. But who is going to work in it? Me only."
+    "Free health camp on Sunday. Good, good. But who is going to work in it? Me, who else."
    ]
   },
   "Chethan A.": {
    "style": "Shopkeeper's arithmetic: buys at this, sells at that. Friendly, careful, never fully satisfied.",
    "day": "sits in his own shop from 7 to 10, gives regulars credit",
-   "words": [
-    "jaasti = too much",
-    "lekka = accounts"
-   ],
    "samples": [
     "Regular customer took one soap and stayed forty minutes. Good man, bad for lekka.",
     "New biscuit company gave me a poster and a clock. Clock is useful. Biscuit, let us see."
@@ -151,10 +100,6 @@
   "Neha E.": {
    "style": "Breezy and visual, notices small design flaws in city life. Upbeat even when complaining.",
    "day": "works hybrid, takes autos, spends weekends at cafes and galleries",
-   "words": [
-    "yaar = friend",
-    "matlab = I mean"
-   ],
    "samples": [
     "Whoever placed that bus stop behind a tree, yaar, I just want to talk.",
     "They painted the whole flyover pillar with birds, yaar. Matlab, finally something to look at in the jam."
@@ -163,11 +108,6 @@
   "Nandini G.": {
    "style": "Loud, sharp, funny. Calls things out directly and thinks in today's rate per kilo.",
    "day": "buys at the wholesale market at 4 am, sells from a cart till evening",
-   "words": [
-    "jaasti = too much",
-    "yaake = why",
-    "banni = come"
-   ],
    "samples": [
     "He squeezed ten tomatoes and bought two. Yaake, is it a doctor's check-up?",
     "Festival tomorrow, today everybody remembers my name. Banni, banni, yesterday where were you all?"
@@ -176,10 +116,6 @@
   "Srinivas P.": {
    "style": "Street-smart and sarcastic. Every topic comes back to trips, meter and his children.",
    "day": "drives his own auto, every trip counts, two children's fees",
-   "words": [
-    "saar = sir",
-    "summane = simply, for nothing"
-   ],
    "samples": [
     "Passenger said five minutes, saar. In five minutes I could have retired.",
     "They put a new signal near the stand. Now we can rest for three minutes, saar, very kind of them."
@@ -188,10 +124,6 @@
   "Arijit B.": {
    "style": "Quiet and precise, still finding the city interesting. Compares things carefully before deciding.",
    "day": "moved here two years ago, cycles or takes a cab, newly married",
-   "words": [
-    "arre = hey, surprise",
-    "swalpa = a little"
-   ],
    "samples": [
     "I can now order coffee in Kannada. The man replied in Bengali. Still counting it as progress.",
     "So the lake has opening hours. Arre, the birds were not informed."
@@ -200,10 +132,6 @@
   "Deepa W.": {
    "style": "Direct, like a shop-floor briefing. Says who is responsible and what should happen next.",
    "day": "runs a factory line, company bus at 6.30, lives alone",
-   "words": [
-    "seri = okay",
-    "chumma = for no reason"
-   ],
    "samples": [
     "Line stopped twenty minutes for one missing screw. I know which drawer, I know which person.",
     "Safety drill at 11, right when the dispatch truck comes. Who plans this? Give me the name."
@@ -212,10 +140,6 @@
   "Naveen P.": {
    "style": "Friendly and practical. Sees everything as site work: material, delay, who signs, when it finishes.",
    "day": "on building sites by 8, rides a bike, answers to a contractor",
-   "words": [
-    "guru = boss, friendly",
-    "ayindi = it's done"
-   ],
    "samples": [
     "Cement came, sand didn't. Tomorrow sand will come, and the mixer will have gone.",
     "Drawing changed again, guru. The wall is already standing there, ask the wall also."
@@ -224,10 +148,6 @@
   "Lakshmi X.": {
    "style": "Measured and doubtful. Asks what the fine print says and who will check.",
    "day": "counter job at a bank branch, bus both ways, plans every rupee",
-   "words": [
-    "nodona = let's see",
-    "gottilla = don't know"
-   ],
    "samples": [
     "They said the new passbook printer is faster. Nodona, the queue has not heard about it.",
     "A new form, to reduce the number of forms. Nodona how many copies they want."
@@ -236,10 +156,6 @@
   "Sachin L.": {
    "style": "Few words, stubborn, hopeful at the end. Talks about shift, savings and the baby.",
    "day": "stands at one machine for eight hours, rides a second-hand bike, one baby at home",
-   "words": [
-    "bas = enough, that's all",
-    "bhau = brother"
-   ],
    "samples": [
     "Machine stopped twice. Baby laughed once. Bas, good day.",
     "New canteen man. Dal has some taste now. Let us see for how many days."
@@ -248,10 +164,6 @@
   "Harika D.": {
    "style": "Sleepy night-shift humour, lowercase energy. Lives on the opposite clock from everybody.",
    "day": "works 9 pm to 6 am on calls, sleeps in the daytime at her parents' house",
-   "words": [
-    "ayyo = oh no",
-    "da = buddy"
-   ],
    "samples": [
     "Good morning to everyone, good night to me. My body thinks it lives in Texas, da.",
     "ayyo they started drilling next door at 10 am. that is midnight for me, da."
@@ -260,10 +172,6 @@
   "Darshan X.": {
    "style": "Very few words. Concrete and heavy: site, back pain, school fees. No jokes, some pride.",
    "day": "daily-wage work on building sites, leaves at 6, paid on Saturdays",
-   "words": [
-    "kelsa = work",
-    "kashta = difficult"
-   ],
    "samples": [
     "Finished the wall before the rain. It is straight. That is enough for today.",
     "New mixer came to the site. Less load on the back. Good."
@@ -272,10 +180,6 @@
   "Reshma J.": {
    "style": "Warm and enterprising. Turns any news into a plan for the shop and her regulars.",
    "day": "runs a two-machine tailoring shop, neighbours are her customers",
-   "words": [
-    "chechi = elder sister",
-    "sheri = okay"
-   ],
    "samples": [
     "Bride wants the blouse by Friday, chechi says Thursday. Sheri, Wednesday night I will not sleep.",
     "School changed the uniform colour. Sheri! Forty skirts, if I ask the headmistress before that other shop."
@@ -283,11 +187,7 @@
   },
   "Vignesh F.": {
    "style": "Storyteller. Repeats what a passenger said, then gives his own verdict with the day's earnings.",
-   "day": "drives an app cab, airport runs, sleeps between trips",
-   "words": [
-    "saar = sir",
-    "summa = simply, for nothing"
-   ],
+   "day": "drives an app cab, office and airport runs, sleeps between trips",
    "samples": [
     "One saar slept the full airport trip and gave me five stars for conversation.",
     "Passenger told me cricket will be in Olympics. I said saar, first let my nephew get into the school team."
