@@ -85,7 +85,7 @@ def fields_of(event: dict, ward: str) -> list[str]:
 _MONEY = re.compile(r"\b(pric(e|es|ey|y|ing)|fares?|expensive|costly|cheap(er|est)?|ticket)\b|₹|\brs\.? ?\d", re.I)
 _MONEY_NEWS = ("pric", "fare", "tax", "gst", "cost", "fee", "free", "subsid", "cheap", "expens", "inflation", "petrol", "fuel", "toll", "rent")
 # American phrases the model falls back on; nobody in the city talks like this.
-_NOT_LOCAL = re.compile(r"\b(gigs?|snag(ged)?|paychecks?|no win|win-win|bucks|gonna|wanna|y'all|the kid|game.changer|bigger raise)\b", re.I)
+_NOT_LOCAL = re.compile(r"\b(gigs?|gotta|my kid|snag(ged)?|paychecks?|no win|win-win|bucks|gonna|wanna|y'all|the kid|game.changer|bigger raise)\b", re.I)
 
 
 class Focus:
@@ -127,7 +127,7 @@ class Focus:
         topics = [t for e in self.events for f in fields_of(e, c.ward) for t in FIELD_TOPICS.get(f, ())]
         topics += [t for f in self.changes for t in FIELD_TOPICS.get(f, ()) if t != "government" or not self.lines]
         named = [t for stem, ts in WORD_TOPICS.items() if _has(text, [stem]) for t in ts]
-        self.topics = list(dict.fromkeys(named + topics))[:4]
+        self.topics = list(dict.fromkeys(named + topics))[:2]
 
     @property
     def quiet(self) -> bool:

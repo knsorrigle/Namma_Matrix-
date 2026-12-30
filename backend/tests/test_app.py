@@ -280,7 +280,7 @@ def test_every_resident_has_their_own_voice():
     names = {p["name"] for p in json.loads((DATA_DIR / "personas.json").read_text())["personas"]}
     assert set(load()) == names and all(len(v["samples"]) == 2 and v["day"] for v in load().values())
     assert len({v["style"] for v in load().values()}) == len(names)
-    assert voice_line("Somebody new", 1).startswith("Talks:")
+    assert voice_line("Somebody new").startswith("Talks:")
 
 
 @pytest.mark.parametrize("command,field,ward,thought,ok", [
@@ -350,7 +350,7 @@ def test_a_new_story_replaces_yesterdays_and_old_lines_are_never_repeated():
 @pytest.mark.parametrize("thought,level", [
     ("Ten offices shut and my breakfast queue went with them.", 0),
     ("Half my lunch crowd is gone, swamy, and the idlis are looking at me.", 1),  # loose, but may be shown
-    ("Traffic is zero, so vegetables come faster.", 2),
+    ("Traffic is zero, so vegetables come faster.", 3),
     ("Offices shutting, customers gone, idli waste, I'm worried", 1)])
 def test_how_bad_an_answer_is(thought, level):
     from app.agents import problem
@@ -369,3 +369,21 @@ def test_offline_parser_knows_closing_from_opening():
     assert jobs("Ten IT companies in Whitefield shut down") == [0.7] and jobs("Two MNCs open in Whitefield") == [1.1]
     _, _, days = run_scenario("Ten IT companies in Whitefield shut down", lambda x, n: {"thought": f"Office shut, {x['id']}"})
     assert days[0]["changes"]["Whitefield"]["it_jobs"] < 0
+
+
+@pytest.mark.parametrize("name,said,shown", [
+    ("Rahul M.", "Less traffic, so I finish my orders sooner, no?", "Less traffic, so I finish my orders sooner."),
+    ("Divya S.", "The bus will be smoother, ayyo?", "The bus will be smoother."),
+    ("Anusha Q.", "I will stretch my budget till next month, only", "I will stretch my budget till next month."),
+    ("Raghavendra K.", "The road was quieter in 1985, no?", "The road was quieter in 1985, no?"),  # his own habit
+    ("Rahul M.", "Did they ask us? No.", "Did they ask us? No."),
+    ("Rahul M.", "This helps cars only.", "This helps cars only.")])
+def test_tags_stuck_on_for_flavour_are_dropped(name, said, shown):
+    from app.agents import tidy
+    assert tidy(said, name) == shown
+
+
+def test_one_small_slip_does_not_cost_another_call():
+    slip = lambda x, n: {"thought": "Metro is open, gotta try it." if x["id"] == "c01" else f"The metro is near {x['id']} now."}
+    _, llm, days = run_scenario("Metro line opens in Whitefield", slip)
+    assert len(llm.prompts) == 2 and len(days[0]["citizens"]) == 7  # 7 people in groups of 4, and no second try

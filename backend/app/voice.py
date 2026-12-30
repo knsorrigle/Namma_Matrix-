@@ -1,9 +1,8 @@
-"""How each resident sounds: their day, a style note, local words, two sample lines."""
+"""How each resident sounds: their day, a style note, two sample lines."""
 
 from __future__ import annotations
 
 import json
-import random
 from functools import lru_cache
 from pathlib import Path
 
@@ -21,16 +20,13 @@ def day_line(name: str) -> str:
     return f"Their day: {v['day']}." if v else ""
 
 
-def voice_line(name: str, day: int) -> str:
-    """Two of their own lines work better than a description of them. Two answers in three are also
-    offered one local word: real people don't use one in every line."""
+def voice_line(name: str) -> str:
+    """Two of their own lines work better than a description of them. Local words are only in the
+    samples: when the prompt offered one per answer, the model stuck it on like a sticker."""
     v = load().get(name)
     if not v:
         return "Talks: plain, everyday Bengaluru English."
-    rng = random.Random(f"{name}-{day}")
-    word = f' Fits today: {rng.choice(v["words"])}.' if rng.random() < 0.67 else ""
-    lines = " / ".join(f'"{s}"' for s in v["samples"])
-    return f'Talks: {v["style"]}{word} Other days they said: {lines}'
+    return f'Talks: {v["style"]} Samples: {" / ".join(chr(34) + s + chr(34) for s in v["samples"])}'
 
 
 def samples(name: str) -> list[str]:

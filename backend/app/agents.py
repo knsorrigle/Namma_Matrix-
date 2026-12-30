@@ -20,33 +20,30 @@ log = logging.getLogger("namma.agents")
 
 Action = Literal["stay", "move_ward", "change_job", "complain", "celebrate", "post"]
 
-SYSTEM_PROMPT = """You write what residents of Bengaluru say to a friend when they hear some news. Each resident is a different person with their own way of talking. Someone who knows them should recognise who is speaking without seeing the name.
+SYSTEM_PROMPT = """You write what residents of Bengaluru say to a friend when they hear some news. Each is a different person. Use their job, their day and their family to decide what the news really changes for them, then say it the way they would say it aloud.
 
-How to write each one:
-1. "moment": first pick one small, real moment in THEIR day that this news touches (under 8 words). Use "Their day": a rider on his own bike does not go to the metro station, a home worker has no commute.
-   Ask what the news does to whoever pays them, how they get around, or the people they live with.
-2. "thought": then say it the way they talk. Copy the rhythm, sentence length and attitude of "Other days they said", never its words or subject. Start from the moment, not from the news, but mention the news in passing so a stranger knows what it is about.
+For each resident:
+1. "moment": the one real thing in THEIR day this news touches, under 8 words. Think about who pays them, how they travel and who they live with. It must follow logically: someone on his own bike has no use for a station, fewer office workers means fewer lunch customers.
+2. "thought": one or two short, complete, grammatical sentences about that moment, 10 to 30 words in all. Mention the news so a stranger understands.
 
 Example news: "The old market is shifting to a new building."
-Bad, a summary that could be anyone: "The market move means better facilities and more customers. I'll save time and earn more."
-Good, a flower seller: "Twenty years I sat near that gate. In the new building who will find me, second floor?"
-Good, a college student: "bro the market is moving and my shortcut to college is also going with it"
-Good, a retired teacher: "New building it seems. The cows will be most confused, no?"
+Bad: "Market shift, customers up; my wallet smiles, no?" (fragments, forced)
+Bad: "The market move means better facilities and more business." (could be anyone)
+Good, a flower seller: "I sat near that market gate for twenty years. Who will find me on the second floor?"
+Good, a student: "My shortcut to college goes through the old market. Now I have to actually wake up on time."
 
 Rules:
-- React to the "React to" line and to nothing else. UP and DOWN are facts: never reverse them.
-- Never add facts. No prices, fares, ticket costs, dates, companies or politicians unless the news states them.
-- One clear thought in one or two complete sentences a friend can follow. Never a string of headlines or fragments joined by commas.
-- People disagree: job, income and opinions decide who is pleased and who is not. Some are only amused or not bothered.
-- Indian English as spoken here: "only" for stress, "no?" or "it seems" at the end, "hike" and "salary", never American phrases like "gigs", "snag", "paycheck", "raise", "no win". Use the local word after "Fits today" once if it sits naturally. No made-up spellings, no accent jokes.
-- No two residents may start the same way or make the same point.
+- React only to their "React to" line. UP and DOWN are facts. Add no prices, numbers, companies or other news.
+- Plain, natural Indian English. Do not tack on "no?", "only", "ayyo", "man" or "it seems" for flavour. No semicolons, no poetic lines about wallets or pockets, no American slang ("gotta", "kid", "gigs", "paycheck").
+- "Talks" describes their manner. Take the attitude from the sample lines, never the words or the subject.
+- People disagree: some are pleased, some worried, some not bothered. No two start the same way or make the same point.
 - Never stereotype or generalise about any caste, religion, community, language group, gender or region, and do not mention anyone's caste or religion. No slurs, no hate, no calls to violence.
 
-Fields:
-- "thought": under 35 words. "post": null unless they would really post; in a group one or two do. Under 200 characters, same voice, not a repeat of the thought.
-- "mood_delta": how much this changes their mood, -0.3 to 0.3.
-- "action": one of stay, move_ward, change_job, complain, celebrate, post. Most days "stay". Use move_ward only for a serious reason, with "target_ward" set to one of the ward names given; otherwise target_ward is null.
-- "opinions": only from the ones listed for that resident, only if this news really moves them, at most 2, often []. "shift" is -0.3 to 0.3: positive means they now agree MORE with the statement, negative LESS. "why": their own reason as a full sentence in their own voice, 5 to 15 words.
+Other fields:
+- "post": null unless they would really post; one or two in a group do. Under 200 characters.
+- "mood_delta": -0.3 to 0.3.
+- "action": stay, move_ward, change_job, complain, celebrate or post. Usually "stay". move_ward only for a serious reason, with "target_ward" set to a ward name given; otherwise target_ward is null.
+- "opinions": only from the ones listed for that resident, only if this news moves them, at most 2, often []. "shift" is -0.3 to 0.3: positive means they agree MORE with the statement. "why": one plain full sentence, 5 to 15 words, about this news.
 Opinion statements:
 """ + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items()) + """
 
@@ -99,14 +96,14 @@ def describe_ward(w: Ward) -> str:
             f"traffic {w.traffic:.2f}/1, pollution {w.pollution:.2f}/1.")
 
 
-def describe_resident(c: Citizen, focus: Focus, day: int) -> str:
+def describe_resident(c: Citizen, focus: Focus) -> str:
     # Only the opinions this news can touch. Showing all five invited answers about the other four.
     topics = focus.topics or [strongest(c.opinions)]
     lines = [f"[{c.id}] {c.name}, {c.age}, {c.gender}, {c.job}, {c.income_band} income, lives in {c.ward}. "
              f"Family: {c.family}. Is / cares about: {', '.join(c.traits)}. Mood {c.mood:+.2f}. {day_line(c.name)}".rstrip(),
              "Opinions before this: " + "; ".join(prompt_lines({t: c.opinions[t] for t in topics}))]
     lines.append("React to: " + focus.describe(c.ward))
-    lines.append(voice_line(c.name, day))  # last, right before they speak: earlier in the block it was ignored
+    lines.append(voice_line(c.name))  # last, right before they speak: earlier in the block it was ignored
     return "\n".join(lines)
 
 
@@ -117,7 +114,7 @@ def build_prompt(world: World, group: list[Citizen], changes: dict[str, dict[str
     lines = ["Wards:", *(describe_ward(w) for n, w in world.wards.items() if n in home)]
     if others:
         lines.append(f"Other wards: {', '.join(others)}.")
-    lines += ["", "Residents:", *(describe_resident(c, Focus(world, c, changes.get(c.ward, {})), world.tick_count) + "\n"
+    lines += ["", "Residents:", *(describe_resident(c, Focus(world, c, changes.get(c.ward, {}))) + "\n"
                                   for c in group)]
     if missed:
         lines.append("Their first answers were turned down. Write new ones. " +
@@ -187,6 +184,21 @@ async def think(llm: LLMClient, world: World, group: list[Citizen],
     return done
 
 
+LOOSE_RETRY = 3  # this many small slips in a day are worth one more call
+_TAG = re.compile(r"[,\u2014-]?\s+(no|na|ayyo|aiyo|only|man|it seems|fits today)\s*[?.!]*$", re.I)
+
+
+def tidy(text: str, name: str) -> str:
+    """Drop a tag stuck on the end ("..., no?"), unless it is how this person really talks.
+    In a real run four people out of seven got one, which reads as mockery."""
+    tag = _TAG.search(text)
+    if not tag or not text[tag.start():].startswith((",", "-", "\u2014")):
+        return text
+    if any(s.lower().rstrip("?.!").endswith(tag.group(1).lower()) for s in samples(name)):
+        return text
+    return text[:tag.start()].rstrip(" ,") + "."
+
+
 def earlier_lines(c: Citizen) -> list[str]:
     """What they said on recent days, without the news notes that memories carry."""
     said = [re.split(r" \(news: ", m.split(": ", 1)[1])[0] for m in c.memories[-6:] if m.startswith("Tick ") and ": " in m]
@@ -194,16 +206,16 @@ def earlier_lines(c: Citizen) -> list[str]:
 
 
 def problem(world: World, c: Citizen, d: Decision, changes: dict[str, float]) -> tuple[int, str]:
-    """What is wrong with an answer: 0 nothing, 1 a matter of style, 2 it should not be shown."""
+    """What is wrong with an answer: 0 nothing, 1 a small slip, 2 a wrong fact, 3 it should not be shown."""
     focus = Focus(world, c, changes)
     if d.failed:
         return 0, ""  # no answer at all is handled as a failure, not as a bad answer
     if any(too_similar(d.thought, old) for old in (*samples(c.name), *earlier_lines(c))):
-        return 2, "It repeated an old line. Start differently and make another point."
+        return 3, "It repeated an old line. Start differently and make another point."
     if not focus.on_topic(d.thought, d.post):
-        return 2 if focus.about_something_else(d.thought) else 1, "It did not mention the news in their React to line."
+        return 3 if focus.about_something_else(d.thought) else 1, "It did not mention the news in their React to line."
     if focus.invents(d.thought) or focus.invents(d.post or ""):
-        return 1, "It made up a price. Add no facts."
+        return 2, "It made up a price. Add no facts."
     if clipped(d.thought):
         return 1, "It was a string of fragments. Write one or two complete sentences."
     if not_local(f"{d.thought} {d.post or ''}"):
@@ -244,6 +256,8 @@ def apply_decision(world: World, c: Citizen, d: Decision, changes: dict[str, flo
         note = "I complained about how things are going."
     elif action == "celebrate":
         note = "Something to celebrate today."
+    d.thought = tidy(d.thought, c.name)
+    d.post = tidy(d.post, c.name) if d.post else None
     c.mood = round(clamp(c.mood + d.mood_delta, -1, 1), 3)
     c.current_thought = d.thought
     c.last_action = action
@@ -278,7 +292,8 @@ async def run_agents(llm: LLMClient, world: World, changes: dict[str, dict[str, 
     size = batch_size(llm.provider)
 
     out: list[dict[str, Any]] = []
-    held: list[tuple[Citizen, Decision]] = []
+    held: list[tuple[Citizen, Decision]] = []  # off the story, repeated or with made-up prices
+    loose: list[tuple[Citizen, Decision]] = []  # could be better
 
     async def settle(c: Citizen, d: Decision) -> None:
         out.append(apply_decision(world, c, d, changes.get(c.ward, {})))
@@ -289,12 +304,20 @@ async def run_agents(llm: LLMClient, world: World, changes: dict[str, dict[str, 
         decisions = await think(llm, world, group, changes)
         for c in group:
             d = decisions[c.id]
-            if llm.provider != "mock" and problem(world, c, d, changes.get(c.ward, {}))[0]:
+            level = 0 if llm.provider == "mock" else problem(world, c, d, changes.get(c.ward, {}))[0]
+            if level >= 2:
                 held.append((c, d))
+            elif level:
+                loose.append((c, d))
             else:
                 await settle(c, d)
 
     await asyncio.gather(*(run_group(thinkers[i:i + size]) for i in range(0, len(thinkers), size)))
+    if held or len(loose) >= LOOSE_RETRY:  # a second try costs a call, so a small slip alone isn't worth it
+        held += loose
+    else:
+        for c, d in loose:
+            await settle(c, d)
     if held:  # one extra call a day at most, however many missed: the free tier counts requests
         def judge(c: Citizen, d: Decision) -> tuple[int, str]:
             return problem(world, c, d, changes.get(c.ward, {}))
@@ -308,7 +331,7 @@ async def run_agents(llm: LLMClient, world: World, changes: dict[str, dict[str, 
         for c, first in held:
             answers = [first] + [d for d in [second.get(c.id)] if d and not d.failed]
             best = min(answers, key=lambda d: judge(c, d)[0])
-            if judge(c, best)[0] < 2:
+            if judge(c, best)[0] < 3:
                 await settle(c, best)
             else:  # better silent for a day than an old line or a wrong story
                 log.warning("%s has nothing to say today, answer dropped: %s", c.name, best.thought)
