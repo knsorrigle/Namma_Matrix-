@@ -102,7 +102,7 @@ nav button[aria-pressed='true'] { background: var(--paper); color: var(--text); 
 .card.on { border-color: var(--plum); }
 .row, .split { display: flex; gap: 8px; align-items: center; }
 .split { justify-content: space-between; }
-.note { margin-top: 10px; }
+.note { margin-top: 10px; overflow-wrap: anywhere; }
 .note.bad { color: var(--red); }
 .empty { padding: 24px 8px; color: var(--muted); }
 
