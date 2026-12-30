@@ -168,7 +168,7 @@ bubble above their head: posts in white, private thoughts in lilac.
 
 | Area | Owner | Main files |
 | --- | --- | --- |
-| Agents, God Mode, backend, integration | Alpharnog | `backend/namma/agents/`, `godmode.py`, `sim.py`, `server.py` |
+| Agents, God Mode, backend, integration | Rohith A | `backend/namma/agents/`, `godmode.py`, `sim.py`, `server.py` |
 | World and data | YOGI | `backend/namma/world.py`, `backend/data/wards*.json` |
 | Dashboard | USMAN | `frontend/` |
 | Research, personas, evaluation, report | BABU | `backend/data/citizens*.json`, `backend/scripts/make_personas.py`, `docs/` |
