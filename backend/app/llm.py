@@ -35,7 +35,9 @@ PRICES: dict[str, tuple[float, float]] = {
 }
 
 DEFAULT_MODELS = {
-    "groq": ("openai/gpt-oss-20b", "openai/gpt-oss-120b"),
+    # 120b for citizens too: compared on 2026-12-30, its answers made more sense and cost about the same.
+    # Both jobs then share one daily quota on Groq.
+    "groq": ("openai/gpt-oss-120b", "openai/gpt-oss-120b"),
     "ollama": ("llama3.1:8b", "llama3.1:8b"),
     "mock": ("mock-agent", "mock-parser"),
 }
